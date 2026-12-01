@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import io
@@ -25,6 +26,64 @@ CURRENT_SOURCES = json.loads((ROOT / 'resources/offline-tools/source-snapshots.j
 RELEASE_ZIP = ROOT / f"dist/gitlab-workspace-kit-{VERSION}.zip"
 SKILLS = tuple(json.loads((ROOT / "resources/offline-tools/manifest.json").read_text(encoding="utf-8"))["skills"])
 MARKER = ".gitlab-workspace/tool-manifests/workflow-kit.json"
+
+
+@contextmanager
+def visualization_fixture(prefix: str):
+    parent = Path(tempfile.gettempdir()).resolve(strict=True)
+    fixture = Path(tempfile.mkdtemp(prefix=prefix, dir=parent)).resolve(strict=True)
+    try:
+        yield fixture
+    finally:
+        if fixture.resolve(strict=True) != fixture or fixture.parent != parent:
+            raise AssertionError(f"Visualization fixture changed identity: {fixture}")
+        if profiles := sorted(fixture.rglob("archify-visual-check-profile-*")):
+            print(f"Browser profiles retained for diagnosis: {profiles}", file=sys.stderr)
+        else:
+            shutil.rmtree(fixture)
+
+
+def assert_visualization_receipt(test, receipts: Path, scratch: Path, scenario: str, *, verification=None):
+    summary = json.loads((receipts / "diagram.finalize-summary.json").read_bytes())
+    browser = json.loads((receipts / "diagram.browser-check.json").read_bytes())
+    test.assertEqual(
+        {"validate": "pass", "deliver": "pass", "check": "pass", "browser-check": "pass"},
+        summary["gates"],
+    )
+    test.assertTrue(browser["ok"])
+    test.assertEqual("pass", browser["status"])
+    executable = Path(browser["chrome"]["executable"]).resolve(strict=True)
+    if expected := os.environ.get("ARCHIFY_CHROME"):
+        test.assertEqual(Path(expected).resolve(strict=True), executable)
+    test.assertTrue(scratch.is_dir())
+    test.assertEqual([], list(scratch.glob("archify-visual-check-profile-*")))
+    if evidence := os.environ.get("WORKFLOW_KIT_TEST_VISUAL_EVIDENCE"):
+        destination = Path(evidence) / (scenario + ".json")
+        destination.write_text(json.dumps({
+            "summary": summary, "browser_check": browser, "verification": verification,
+            "profile_root": str(scratch), "profile_cleanup_verified": True,
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def assert_archify_overlay(test: unittest.TestCase, target: Path, marker: dict, wiki_state: dict) -> None:
+    replacements = marker["overlays"]["archify-no-hardlink"]["replaced"]
+    expected_replacements = {
+        f".agents/skills/codebase-wiki/{path}"
+        for path in (
+            "scripts/wiki-visualize.py",
+            "vendor/archify-manifest.json",
+            "vendor/archify/bin/archify.mjs",
+            "vendor/archify/bin/finalize.mjs",
+            "vendor/archify/bin/visual-check.mjs",
+            "vendor/archify/renderers/shared/atomic-output.mjs",
+        )
+    }
+    test.assertEqual(expected_replacements, set(replacements))
+    for relative, record in replacements.items():
+        with test.subTest(archify_overlay_path=relative):
+            digest = hashlib.sha256((target / relative).read_bytes()).hexdigest()
+            test.assertEqual(record["overlay_sha256"], digest)
+            test.assertEqual(record["overlay_sha256"], wiki_state["files"][relative]["sha256"])
 
 
 class WorkflowKitInstallerTests(unittest.TestCase):
@@ -110,12 +169,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         installed = json.loads((group / MARKER).read_text(encoding="utf-8"))
         self.assertEqual(2, installed["workspaceContract"])
         self.assertEqual(64, len(installed["payloadSha256"]))
-        archify_overlay = installed["overlays"]["archify-no-hardlink"]
-        self.assertEqual(5, len(archify_overlay["replaced"]))
-        for relative, record in archify_overlay["replaced"].items():
-            with self.subTest(archify_overlay_path=relative):
-                self.assertEqual(record["overlay_sha256"], hashlib.sha256((group / relative).read_bytes()).hexdigest())
-                self.assertEqual(record["overlay_sha256"], state["files"][relative]["sha256"])
+        assert_archify_overlay(self, group, installed, state)
 
 
     def test_uninstalled_status_is_read_only_in_git_and_plain_roots(self) -> None:
@@ -272,8 +326,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         self.assertEqual(len(SKILLS), data["skills"])
 
     def test_visualization_capability_is_installed_for_group_and_repository_profiles(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="kit-visualization-") as temporary:
-            base = Path(temporary)
+        with visualization_fixture("kit-visualization-") as base:
             targets = [(self.create_group(base, wiki="# Group Wiki\n"), "group")]
             repository_parent = base / "repository"
             repository_parent.mkdir()
@@ -358,16 +411,20 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                         sys.path.remove(str(script.parent))
 
                     before = self.snapshot(target)
+                    browser_temp = base / f"browser-{expected_profile}"
+                    browser_temp.mkdir()
+                    browser_env = {**os.environ, "TEMP": str(browser_temp), "TMP": str(browser_temp),
+                                   "TMPDIR": str(browser_temp)}
                     prepared_result = subprocess.run(
                         [sys.executable, "-X", "utf8", "-B", str(script), "prepare", "--root", str(target),
                          "--type", "tree", "--slug", "kit-fixture", "--title", "Kit Fixture",
                          "--wiki-page", "wiki/overview.md", "--source", "src/evidence.md", "--format", "json"],
-                        cwd=target, capture_output=True, text=True, encoding="utf-8", check=False,
+                        cwd=target, env=browser_env, capture_output=True, text=True, encoding="utf-8", check=False,
                     )
                     self.assertEqual(0, prepared_result.returncode, prepared_result.stderr or prepared_result.stdout)
                     prepared = json.loads(prepared_result.stdout)
                     workdir = Path(json.loads(Path(prepared["plan"]).read_text(encoding="utf-8"))["workdir"])
-                    self.addCleanup(shutil.rmtree, workdir, ignore_errors=True)
+                    workdir.resolve().relative_to(browser_temp.resolve())
                     self.assertEqual(before, self.snapshot(target))
                     complete_candidate(prepared)
 
@@ -404,8 +461,32 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                     self.assertEqual(failure_snapshot, wiki_snapshot())
                     candidate_path.write_bytes(candidate_before)
 
-                    published = publish(prepared)
-                    self.assertEqual(0, published.returncode, published.stderr or published.stdout)
+                    runtime_error = {"code": "viewer/browser-check-runtime"}
+                    cleanup_error = {"code": "viewer/temp-cleanup-incomplete"}
+                    binding_error = {"code": "viewer/artifact-binding"}
+                    for scenario, diagnostics, expected in (
+                        ("runtime", [runtime_error], 2),
+                        ("cleanup", [cleanup_error], 1),
+                        ("runtime-and-cleanup", [runtime_error, cleanup_error], 1),
+                        ("runtime-and-binding", [runtime_error, binding_error], 1),
+                    ):
+                        with self.subTest(failure=scenario):
+                            receipt = {"failedStage": "browser-check", "diagnostics": diagnostics}
+                            with mock.patch.object(visualize, "run_bounded", side_effect=[
+                                subprocess.CompletedProcess([], 0, stdout="v24.0.0\n"),
+                                subprocess.CompletedProcess([], 1, stdout=json.dumps(receipt).encode("utf-8")),
+                            ]):
+                                with self.assertRaisesRegex(visualize.VisualizeError, "failed at browser-check") as raised:
+                                    visualize.publish(plan_args)
+                            self.assertEqual(expected, raised.exception.code)
+                            self.assertEqual(failure_snapshot, wiki_snapshot())
+
+                    published = publish(prepared, env=browser_env)
+                    details = published.stderr or published.stdout
+                    failure_receipt = workdir / "diagram.finalize-summary.json"
+                    if published.returncode and failure_receipt.is_file():
+                        details += "\n" + failure_receipt.read_text(encoding="utf-8")
+                    self.assertEqual(0, published.returncode, details)
                     publication = json.loads(published.stdout)
                     self.assertTrue(publication["ok"])
                     self.assertEqual({"validate", "deliver", "check", "browser-check"}, set(publication["gates"]))
@@ -416,7 +497,11 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                         cwd=target, capture_output=True, text=True, encoding="utf-8", check=False,
                     )
                     self.assertEqual(0, verify_run.returncode, verify_run.stderr or verify_run.stdout)
-                    self.assertTrue(json.loads(verify_run.stdout)["evidence_fresh"])
+                    verification = json.loads(verify_run.stdout)
+                    self.assertTrue(verification["evidence_fresh"])
+                    receipts = (target / publication["artifact"]).parent / "receipts"
+                    assert_visualization_receipt(self, receipts, browser_temp, f"install-{expected_profile}",
+                                                 verification=verification)
 
     def test_both_payloads_keep_native_reviewers_without_syntax_assets(self) -> None:
         with zipfile.ZipFile(RELEASE_ZIP) as archive:

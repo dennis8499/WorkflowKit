@@ -3,6 +3,7 @@ import { isExplainerHtml } from '../explainer/check.mjs';
 import { EXPLAINER_VIEWPORTS, inspectExplainerBrowser, explainerObservation, explainerObservationDiagnostics } from '../explainer/browser-check.mjs';
 import { createOwnedTempDirectory } from '../renderers/shared/owned-temp-directory.mjs';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1419,7 +1420,6 @@ class PipeCdp {
     this.readPipe.once('end', () => this.failAll(this.failure('read pipe', new Error('stream ended'))));
     this.readPipe.once('close', () => this.failAll(this.failure('read pipe', new Error('stream closed'))));
     this.writePipe.once('close', () => this.failAll(this.failure('write pipe', new Error('stream closed'))));
-    child.once('error', (error) => this.failAll(this.failure('process launch', error)));
     child.once('close', (code, signal) => {
       const ending = signal ? `signal ${signal}` : `exit code ${code}`;
       this.failAll(this.failure('process exit', new Error(`Chrome closed with ${ending}`)));
@@ -1597,17 +1597,31 @@ export class ChromeVisualBrowser {
     getuid = typeof process.getuid === 'function' ? () => process.getuid() : null,
     spawnImpl = spawn,
     startupTimeoutMs = CHROME_STARTUP_TIMEOUT_MS,
-    shutdownTimeoutMs = 1500,
+    shutdownTimeoutMs = platform === 'win32' ? 5000 : 1500,
   } = {}) {
     this.#profile = createOwnedTempDirectory('archify-visual-check-profile-');
     this.profileRoot = this.#profile.path;
+    this.platform = platform;
+    this.startupTimeoutMs = startupTimeoutMs;
     this.shutdownTimeoutMs = shutdownTimeoutMs;
     this.stderr = '';
+    this.sessionPromise = this.#start(chromePath, { platform, env, getuid, spawnImpl });
+    // A failed spawn owns a profile too. Let inspect() report the original
+    // startup error and let close() clean up even if inspect() never runs.
+    this.sessionPromise.catch(() => {});
+  }
+
+  async #start(chromePath, { platform, env, getuid, spawnImpl }) {
     const args = chromeVisualBrowserArgs(this.profileRoot, { env, getuid });
     this.child = spawnImpl(chromePath, args, {
       stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
       env: browserEnvironment(env, platform),
     });
+    this.child.on('error', (error) => {
+      this.processError = error;
+      this.cdp?.failAll(this.cdp.failure('process', error));
+    });
+    if (this.child.pid == null) await once(this.child, 'spawn');
     this.child.stderr.setEncoding('utf8');
     this.child.stderr.on('data', (chunk) => {
       this.stderr = `${this.stderr}${chunk}`.slice(-8000);
@@ -1632,8 +1646,7 @@ export class ChromeVisualBrowser {
         ].filter(Boolean).join('\n');
       },
     });
-    this.startupTimeoutMs = startupTimeoutMs;
-    this.sessionPromise = this.attach();
+    return this.attach();
   }
 
   async attach() {
@@ -1911,58 +1924,68 @@ export class ChromeVisualBrowser {
     return this.closePromise;
   }
 
+  #releaseStreams() {
+    // The process exit can precede EOF on inherited pipes.
+    for (const stream of [this.child?.stderr, this.child?.stdio?.[3], this.child?.stdio?.[4]]) {
+      if (stream && !stream.destroyed) stream.destroy();
+    }
+  }
+
   async finishClose() {
     const finished = new Error('visual-check finished');
-    const exited = () => this.child.exitCode !== null || this.child.signalCode !== null;
-    this.cdp.failAll(finished);
+    const child = this.child;
+    const exited = () => child.exitCode != null || child.signalCode != null
+      || (child.pid == null && this.processError != null);
+    this.cdp?.failAll(finished);
     try {
-      if (!exited()) {
-        const waitForExit = (requestExit) => new Promise((resolve, reject) => {
+      if (child && !exited()) {
+        const waitForExit = (requestExit) => new Promise((resolve) => {
           if (exited()) {
             resolve(true);
             return;
           }
-          let timer;
-          const finish = () => {
+          const finish = (confirmed) => {
             clearTimeout(timer);
-            this.child.removeListener('exit', finish);
-            resolve(true);
+            child.removeListener('exit', onExit);
+            resolve(confirmed);
           };
-          this.child.once('exit', finish);
-          timer = setTimeout(() => {
-            this.child.removeListener('exit', finish);
-            resolve(exited());
-          }, this.shutdownTimeoutMs);
+          const onExit = () => finish(true);
+          const timer = setTimeout(() => finish(exited()), this.shutdownTimeoutMs);
+          child.once('exit', onExit);
           try {
             requestExit();
           } catch (error) {
-            clearTimeout(timer);
-            this.child.removeListener('exit', finish);
-            reject(error);
+            this.processError = error;
           }
         });
-        // Chromium can release its own profile handles before Node resorts to a
-        // signal. On Windows even SIGTERM terminates the browser abruptly.
-        const closedGracefully = this.cdp.receivedMessages > 0 && await waitForExit(() => {
-          // The pipe may close before the command replies. Wait for process exit.
+        const cdpAvailable = this.cdp?.receivedMessages > 0
+          && this.cdp.readPipe.readable && !this.cdp.readPipe.errored
+          && this.cdp.writePipe.writable && !this.cdp.writePipe.errored;
+        let stopped = cdpAvailable && await waitForExit(() => {
+          // EOF and a missing reply can be part of a normal shutdown.
           void this.cdp.send('Browser.close', {}, undefined, this.shutdownTimeoutMs).catch(() => {});
         });
-        if (!closedGracefully && !await waitForExit(() => this.child.kill('SIGTERM'))
-            && !await waitForExit(() => this.child.kill('SIGKILL'))) {
-          const error = new Error(`Chrome did not exit; retained temporary profile "${this.#profile.path}".`);
+        if (!stopped) {
+          if (this.platform === 'win32') this.#releaseStreams();
+          stopped = await waitForExit(() => child.kill('SIGTERM'));
+          if (!stopped && this.platform !== 'win32') {
+            stopped = await waitForExit(() => child.kill('SIGKILL'));
+          }
+        }
+        if (!stopped) {
+          // Release our event-loop reference so the failed gate can return its
+          // receipt even while the child has yet to exit.
+          child.unref();
+          const detail = this.processError ? ` ${this.processError.message}` : '';
+          const error = new Error(`Chrome did not exit; retained temporary profile "${this.#profile.path}".${detail}`);
           error.code = 'ARCHIFY_TEMP_CLEANUP';
           error.directory = this.#profile.path;
           throw error;
         }
       }
     } finally {
-      this.cdp.failAll(finished);
-      // `exit` only reports that Chrome's main process is gone. A helper may
-      // still hold an inherited pipe open, so explicitly release every stream
-      // this browser instance owns before its test cleanup hook resolves.
-      for (const stream of [this.child.stderr, this.child.stdio[3], this.child.stdio[4]]) {
-        if (stream && !stream.destroyed) stream.destroy();
-      }
+      this.cdp?.failAll(finished);
+      this.#releaseStreams();
     }
     await this.#profile.cleanup();
   }
@@ -2414,7 +2437,8 @@ function publishReceiptOnly(artifactPath, outputs, receipt, ownership) {
 function persistBrowserEvidenceFailure(
   artifactPath,
   failure,
-  { outDir, compareSidecarParents = sameParent, ownership, command = 'visual-check', capture = true, captureViewports = CAPTURE_VIEWPORTS } = {},
+  { outDir, compareSidecarParents = sameParent, ownership, measurementDiagnostics = [],
+    command = 'visual-check', capture = true, captureViewports = CAPTURE_VIEWPORTS } = {},
 ) {
   const outputs = evidenceSidecarPaths(artifactPath, { outDir, command, capture, captureViewports });
   const directory = resolveSidecarDirectory(artifactPath, outputs, compareSidecarParents);
@@ -2422,27 +2446,44 @@ function persistBrowserEvidenceFailure(
     subject: 'failure-artifact',
   });
   const artifactBytes = capturedArtifact.ok ? capturedArtifact.bytes : null;
+  const artifactSha = artifactBytes ? sha256(artifactBytes) : null;
+  const measurementsBound = artifactSha !== null && artifactSha === failure.artifact?.sha256;
   const receipt = {
     ...failure,
     ok: false, status: 'fail',
     ...(artifactBytes ? {
       artifact: {
         path: path.resolve(artifactPath),
-        sha256: sha256(artifactBytes),
+        sha256: artifactSha,
         bytes: artifactBytes.byteLength,
       },
     } : {}),
+    diagnostics: [...(failure.diagnostics || []), ...(measurementsBound ? measurementDiagnostics : [])],
     containment: {
       status: 'fail',
-      policy: 'fit-or-reader-declared-readable-vertical-scroll',
-      viewports: [],
+      policy: failure.containment?.policy ?? 'fit-or-reader-declared-readable-vertical-scroll',
+      viewports: measurementsBound ? (failure.containment?.viewports ?? []) : [],
     },
     captures: { status: capture ? 'fail' : 'not-requested', screenshots: [], contactSheet: null },
     sidecars: { ...directory.sidecars, files: [] },
   };
+  if (!measurementsBound) {
+    if (receipt.provenance === 'current') delete receipt.provenance;
+    delete receipt.deliveryReceiptId;
+    for (const key of ['readability', 'viewerChrome', 'themeStates']) {
+      if (receipt[key]?.viewports?.length) receipt[key] = { ...receipt[key], viewports: [] };
+    }
+    if (failure.family === 'explainer') {
+      for (const key of ['commonQa', 'interactions', 'references', 'noJavaScript', 'print']) delete receipt[key];
+      if (failure.containment?.viewports?.length) {
+        const error = new Error(`The delivered artifact changed or could not be read before ${command} failure evidence could be published.`);
+        receipt.diagnostics.push(...browserFailureDiagnostics(error, path.resolve(artifactPath), command, true));
+      }
+    }
+  }
   if (!directory.ok) {
     receipt.error = directory.error;
-    receipt.diagnostics = [...(failure.diagnostics || []), directory.diagnostic];
+    receipt.diagnostics.push(directory.diagnostic);
     return receipt;
   }
   let activeOwnership = ownership;
@@ -2452,13 +2493,13 @@ function persistBrowserEvidenceFailure(
         code: 'artifact-unreadable',
       });
       receipt.error = conflict.error;
-      receipt.diagnostics = [...(failure.diagnostics || []), conflict.diagnostic];
+      receipt.diagnostics.push(conflict.diagnostic);
       return receipt;
     }
     const preflight = beginVisualEvidenceWrite(artifactPath, artifactBytes, outputs);
     if (!preflight.ok) {
       receipt.error = preflight.error;
-      receipt.diagnostics = [...(failure.diagnostics || []), preflight.diagnostic];
+      receipt.diagnostics.push(preflight.diagnostic);
       return receipt;
     }
     activeOwnership = preflight.ownership;
@@ -2468,6 +2509,40 @@ function persistBrowserEvidenceFailure(
   appendEvidencePublicationFailure(receipt, publication);
   appendEvidenceCleanupWarning(receipt, publication);
   return receipt;
+}
+
+function browserFailureDiagnostics(error, artifact, command, bindingFailure = false) {
+  if (error.archifyDiagnostics?.length) return error.archifyDiagnostics;
+  if (bindingFailure) {
+    return [failureDiagnostic({
+      code: 'viewer/artifact-binding',
+      message: `${command} could not verify the delivered artifact and its provenance.`,
+      subject: { artifact },
+      evidence: { reason: error.message },
+      supportedFixes: ['use the unchanged delivered artifact and current provenance before retrying'],
+    })];
+  }
+  const cleanupFailed = error.code === 'ARCHIFY_TEMP_CLEANUP';
+  const startupTimeout = error.code === 'ERR_CHROME_CDP_TIMEOUT' && error.method === 'Target.getTargets';
+  return [failureDiagnostic({
+    code: cleanupFailed ? 'viewer/temp-cleanup-incomplete'
+      : startupTimeout ? 'viewer/chrome-startup-timeout' : `viewer/${command}-runtime`,
+    message: cleanupFailed
+      ? 'Browser cleanup could not safely finish; inspect the reported retained path.'
+      : startupTimeout
+      ? 'Chrome did not finish its initial DevTools handshake within the startup window.'
+      : `${command} could not complete its Chrome inspection.`,
+    subject: { artifact },
+    evidence: { reason: error.message, ...(error.directory ? { retainedDirectory: error.directory } : {}) },
+    supportedFixes: cleanupFailed
+      ? ['resolve the reported process or filesystem failure; verify directory ownership before manual cleanup']
+      : startupTimeout
+      ? [
+        'do not edit or simplify the artifact because this is a browser-startup failure',
+        `retry ${command} once after host load subsides; if it repeats, stop and report the environment failure`,
+      ]
+      : [`resolve the reported Chrome inspection error, then rerun ${command}`],
+  })];
 }
 
 async function runBrowserEvidence({
@@ -2605,8 +2680,11 @@ async function runBrowserEvidence({
   }
 
   let browser;
+  let inspectionError;
+  let cleanupError;
+  let bindingError;
+  let measurementDiagnostics = [];
   try {
-    browser = await browserFactory(resolvedChrome);
     const observations = new Map();
     const screenshotsByKey = new Map(outputs.screenshots.map((entry, index) => [
       screenshotKey(entry.width, entry.height, entry.theme),
@@ -2614,6 +2692,7 @@ async function runBrowserEvidence({
     ]));
 
     try {
+      browser = await browserFactory(resolvedChrome);
       const inspect = (options) => explainer ? inspectExplainerBrowser(browser, options) : browser.inspect(options);
       for (const viewport of inspectionViewports) {
         const key = screenshotKey(viewport.width, viewport.height, 'light');
@@ -2664,29 +2743,36 @@ async function runBrowserEvidence({
         observations.set(key, observe({ ...viewport, theme: 'dark', metrics }));
       }
 
+    } catch (error) {
+      inspectionError = error;
     } finally {
-      if (browser?.close) await browser.close();
+      try {
+        await browser?.close?.();
+      } catch (error) {
+        cleanupError = error;
+      }
     }
 
-    let artifactVerification = verifyRegularFileBinding(capturedArtifact.binding);
-    if (artifactVerification.status !== 'match') {
-      throw regularFileCaptureError(`The delivered artifact changed while ${command} was running`, artifactVerification);
-    }
-    verifyArtifact?.(artifactBytes);
-    artifactVerification = verifyRegularFileBinding(capturedArtifact.binding);
-    if (artifactVerification.status !== 'match') {
-      throw regularFileCaptureError(`The delivered artifact changed while ${command} was running`, artifactVerification);
+    try {
+      let artifactVerification = verifyRegularFileBinding(capturedArtifact.binding);
+      if (artifactVerification.status !== 'match') {
+        throw regularFileCaptureError(`The delivered artifact changed while ${command} was running`, artifactVerification);
+      }
+      verifyArtifact?.(artifactBytes);
+      artifactVerification = verifyRegularFileBinding(capturedArtifact.binding);
+      if (artifactVerification.status !== 'match') {
+        throw regularFileCaptureError(`The delivered artifact changed while ${command} was running`, artifactVerification);
+      }
+    } catch (error) {
+      bindingError = error;
+      observations.clear();
     }
 
     receipt.containment.viewports = inspectionViewports.map(({ width, height }) => (
       observations.get(screenshotKey(width, height, 'light'))
-    ));
+    )).filter(Boolean);
     receipt.readability.viewports = receipt.containment.viewports.map((entry) => ({ ...entry }));
     receipt.viewerChrome.viewports = receipt.containment.viewports.map((entry) => ({ ...entry }));
-    receipt.captures.screenshots = outputs.screenshots.map((entry) => ({
-      ...observations.get(screenshotKey(entry.width, entry.height, entry.theme)),
-      file: path.basename(entry.path),
-    }));
     const allObservations = [...observations.values()];
     receipt.themeStates.viewports = allObservations.map((entry) => ({
       width: entry.width,
@@ -2699,11 +2785,47 @@ async function runBrowserEvidence({
     const containmentPass = allObservations.every((entry) => entry.ok);
     const readabilityPass = receipt.readability.viewports.every((entry) => entry.readabilityOk);
     const viewerChromePass = allObservations.every((entry) => entry.viewerChromeOk);
-    receipt.diagnostics = (explainer ? explainerObservationDiagnostics : observationDiagnostics)({
+    measurementDiagnostics = (explainer ? explainerObservationDiagnostics : observationDiagnostics)({
       artifact,
       allObservations,
       readabilityObservations: receipt.readability.viewports, command,
     });
+    if (explainer && allObservations.length > 0) {
+      receipt.containment.viewports = allObservations.map(entry => ({ ...entry }));
+      receipt.readability.viewports = allObservations.map(entry => ({ ...entry }));
+      receipt.viewerChrome.viewports = allObservations.map(entry => ({ ...entry }));
+      const complete = allObservations.length === inspectionViewports.length + captureViewports.length;
+      const detailReceipt = (rows) => ({
+        status: complete && rows.every(row => row.ok) ? 'pass' : 'fail',
+        observations: rows,
+      });
+      receipt.commonQa = detailReceipt(allObservations.map(entry => ({
+        width: entry.width,
+        theme: entry.theme,
+        ok: entry.consoleErrors.length === 0 && entry.duplicateIds.length === 0
+          && entry.keyboardIssues.length === 0 && entry.keyboardTraversal?.ok === true,
+      })));
+      receipt.interactions = detailReceipt(allObservations.map(entry => ({
+        width: entry.width, theme: entry.theme, ok: entry.interactionFailures.length === 0,
+        failures: entry.interactionFailures,
+      })));
+      receipt.references = detailReceipt(allObservations.map(entry => ({
+        width: entry.width, theme: entry.theme, ok: entry.references.length === 0,
+        failures: entry.references,
+      })));
+      receipt.noJavaScript = detailReceipt(allObservations.map(entry => ({
+        width: entry.width, theme: entry.theme, ok: entry.noJavaScript.every(state => state.ok),
+        states: entry.noJavaScript,
+      })));
+      receipt.print = detailReceipt(allObservations.map(entry => ({ width: entry.width, ...entry.print })));
+    }
+    if (inspectionError || cleanupError || bindingError) throw inspectionError || cleanupError || bindingError;
+    receipt.diagnostics = measurementDiagnostics;
+
+    receipt.captures.screenshots = outputs.screenshots.map((entry) => ({
+      ...observations.get(screenshotKey(entry.width, entry.height, entry.theme)),
+      file: path.basename(entry.path),
+    }));
     receipt.themeStates.status = themeStatePass ? 'pass' : 'fail';
     receipt.containment.status = containmentPass ? 'pass' : 'fail';
     receipt.readability.status = readabilityPass ? 'pass' : 'fail';
@@ -2711,16 +2833,6 @@ async function runBrowserEvidence({
     if (capture) {
       receipt.captures.status = 'pass';
       receipt.captures.contactSheet = path.basename(outputs.contactSheet);
-    }
-    if (explainer) {
-      receipt.containment.viewports = allObservations.map(entry => ({ ...entry }));
-      receipt.readability.viewports = allObservations.map(entry => ({ ...entry }));
-      receipt.viewerChrome.viewports = allObservations.map(entry => ({ ...entry }));
-      receipt.commonQa = { status: allObservations.every(e => e.consoleErrors.length === 0 && e.duplicateIds.length === 0 && e.keyboardIssues.length === 0 && e.keyboardTraversal?.ok) ? 'pass' : 'fail', observations: allObservations.map(e => ({width:e.width,theme:e.theme,ok:e.consoleErrors.length===0&&e.duplicateIds.length===0&&e.keyboardIssues.length===0&&e.keyboardTraversal?.ok===true})) };
-      receipt.interactions = { status: allObservations.every(e => e.interactionFailures.length === 0) ? 'pass' : 'fail', observations: allObservations.map(e => ({width:e.width,theme:e.theme,ok:e.interactionFailures.length===0,failures:e.interactionFailures})) };
-      receipt.references = { status: allObservations.every(e => e.references.length === 0) ? 'pass' : 'fail', observations: allObservations.map(e => ({width:e.width,theme:e.theme,ok:e.references.length===0,failures:e.references})) };
-      receipt.noJavaScript = { status: allObservations.every(e => e.noJavaScript.every(n => n.ok)) ? 'pass' : 'fail', observations: allObservations.map(e => ({width:e.width,theme:e.theme,ok:e.noJavaScript.every(n=>n.ok),states:e.noJavaScript})) };
-      receipt.print = { status: allObservations.every(e => e.print.ok) ? 'pass' : 'fail', observations: allObservations.map(e => ({width:e.width,...e.print})) };
     }
     receipt.ok = containmentPass && themeStatePass && readabilityPass && viewerChromePass && (!explainer || receipt.diagnostics.length === 0);
     receipt.status = receipt.ok ? 'pass' : 'fail';
@@ -2749,8 +2861,6 @@ async function runBrowserEvidence({
     }
     return { exitCode: receipt.ok ? EXIT.pass : EXIT.fail, receipt };
   } catch (error) {
-    const startupTimeout = error.code === 'ERR_CHROME_CDP_TIMEOUT'
-      && error.method === 'Target.getTargets';
     receipt.status = 'fail';
     receipt.ok = false;
     receipt.error = error.message;
@@ -2761,32 +2871,20 @@ async function runBrowserEvidence({
     receipt.captures.status = capture ? 'fail' : 'not-requested';
     receipt.captures.screenshots = [];
     receipt.captures.contactSheet = null;
-    if (error.deliveryProvenance) receipt.provenance = error.deliveryProvenance.status;
-    receipt.diagnostics = error.archifyDiagnostics || [failureDiagnostic({
-      code: error.code === 'ARCHIFY_TEMP_CLEANUP' ? 'viewer/temp-cleanup-incomplete'
-        : startupTimeout ? 'viewer/chrome-startup-timeout' : `viewer/${command}-runtime`,
-      message: error.code === 'ARCHIFY_TEMP_CLEANUP'
-        ? 'Browser cleanup could not safely finish; inspect the reported retained path.'
-        : startupTimeout
-        ? 'Chrome did not finish its initial DevTools handshake within the startup window.'
-        : `${command} could not complete its Chrome inspection.`,
-      subject: { artifact },
-      evidence: { reason: error.message, ...(error.directory ? { retainedDirectory: error.directory } : {}) },
-      supportedFixes: error.code === 'ARCHIFY_TEMP_CLEANUP'
-        ? ['resolve the reported process or filesystem failure; verify directory ownership before manual cleanup']
-        : startupTimeout
-        ? [
-          'do not edit or simplify the artifact because this is a browser-startup failure',
-          `retry ${command} once after host load subsides; if it repeats, stop and report the environment failure`,
-        ]
-        : [`resolve the reported Chrome inspection error, then rerun ${command}`],
-    })];
+    if (bindingError) {
+      receipt.provenance = bindingError.deliveryProvenance?.status;
+      delete receipt.deliveryReceiptId;
+    } else if (error.deliveryProvenance) {
+      receipt.provenance = error.deliveryProvenance.status;
+    }
+    receipt.diagnostics = [...new Set([error, cleanupError, bindingError].filter(Boolean))]
+      .flatMap((failure) => browserFailureDiagnostics(failure, artifact, command, failure === bindingError));
     return {
       exitCode: EXIT.fail,
       receipt: persistBrowserEvidenceFailure(artifact, receipt, {
         outDir,
         compareSidecarParents,
-        ownership, command, capture, captureViewports,
+        ownership, measurementDiagnostics, command, capture, captureViewports,
       }),
     };
   }

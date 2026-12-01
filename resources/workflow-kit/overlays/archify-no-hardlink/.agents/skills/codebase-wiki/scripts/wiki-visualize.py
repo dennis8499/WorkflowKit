@@ -25,7 +25,7 @@ SCRIPT = Path(__file__).resolve()
 SKILL_ROOT = SCRIPT.parent.parent
 VENDOR_ROOT = SKILL_ROOT / "vendor" / "archify"
 VENDOR_MANIFEST = SKILL_ROOT / "vendor" / "archify-manifest.json"
-MANIFEST_SHA256 = "a6fb917ed9ea2368dc8b7714a0b1d4767ff533b7fbc9d6437e350466be791980"
+MANIFEST_SHA256 = "71837874462207f61687d2de894d6b65cce0293b437f8672513a1bba9cd62131"
 ARCHIVE_SHA256 = "70e210265c59f24dcbdf2a502ff671104b5454e7ee7d3554aecd86bad32384f5"
 ARCHIFY_COMMIT = "208acba8d412335185b2056fedf54b3405df43fb"
 ARCHIFY_VERSION = "3.2.0"
@@ -632,9 +632,10 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     if result.returncode != 0:
         failed = receipt.get("failedStage", "unknown") if isinstance(receipt, dict) else "unknown"
         diagnostics = receipt.get("diagnostics", []) if isinstance(receipt, dict) else []
-        browser_unavailable = failed == "browser-check" and any(
-            isinstance(item, dict) and item.get("code") == "viewer/browser-check-runtime"
-            for item in diagnostics
+        diagnostic_codes = [item.get("code") for item in diagnostics if isinstance(item, dict)]
+        browser_unavailable = (
+            failed == "browser-check" and bool(diagnostic_codes)
+            and all(code == "viewer/browser-check-runtime" for code in diagnostic_codes)
         )
         raise VisualizeError(
             f"Archify finalize failed at {failed}; no Wiki changes were made",

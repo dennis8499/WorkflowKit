@@ -182,9 +182,7 @@ class WorkflowKitWikiRuntimeTests(unittest.TestCase):
     create_group = harness.WorkflowKitInstallerTests.create_group
 
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="kit-wiki-runtime-")
-        self.addCleanup(self.temporary.cleanup)
-        self.base = Path(self.temporary.name)
+        self.base = self.enterContext(harness.visualization_fixture("kit-wiki-runtime-"))
         self.group = self.create_group(self.base, wiki="# Workflow Wiki\n")
         (self.group / "wiki/overview.md").write_text("# Runtime source context\n\nService and storage overview.\n", encoding="utf-8")
         package = harness.ARCHIVE
@@ -267,8 +265,11 @@ class WorkflowKitWikiRuntimeTests(unittest.TestCase):
 
         direct = finalize()
         self.assertEqual(0, direct.returncode, direct.stderr or direct.stdout)
+        scratch = self.group / ".gitlab-workspace/runtime/tmp"
+        harness.assert_visualization_receipt(self, debug_dir, scratch, "runner-finalize")
         repeated_direct = finalize()
         self.assertEqual(0, repeated_direct.returncode, repeated_direct.stderr or repeated_direct.stdout)
+        harness.assert_visualization_receipt(self, debug_dir, scratch, "runner-finalize-repeated")
 
         published = self.cli("publish", "--root", self.group, "--plan", plan_path, "--format", "json")
         self.assertEqual(plan["run_id"], published["run_id"])
@@ -278,7 +279,8 @@ class WorkflowKitWikiRuntimeTests(unittest.TestCase):
         )
         self.assertTrue(checked["ok"])
         self.assertTrue((self.group / "wiki/visualizations/runtime-check" / plan["run_id"] / "diagram.html").is_file())
-        self.assertTrue((self.group / ".gitlab-workspace/runtime/tmp").is_dir())
+        receipts = (self.group / published["artifact"]).parent / "receipts"
+        harness.assert_visualization_receipt(self, receipts, scratch, "runner-publish", verification=checked)
         self.assertTrue((self.group / ".gitlab-workspace/runtime/uv-cache").is_dir())
 
 
