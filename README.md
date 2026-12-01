@@ -1,6 +1,6 @@
 # WorkflowKit
 
-WorkflowKit 1.12.8 是可離線建置的 Codex 工作流程套件，包含 Codebase LLM Wiki 0.7.5、MergeReviewer 0.26.1、ReleaseReviewer 0.12.9、Output Style，以及 BMAD Method v6.12.4 Core+BMM 的 29 個 Codex Skills，另提供五個輕量 BMAD 入口。支援獨立 Git Repository 與含直接子 Repo 的 Group。套件版號與 GitLab Workspace Extension 分開管理。
+WorkflowKit 是可離線建置的 Codex 工作流程套件，支援獨立 Git Repository 與含直接子 Repo 的 Group。1.13.0 本機候選包包含 Codebase LLM Wiki 0.8.0、MergeReviewer 0.26.1、ReleaseReviewer 0.12.9、Output Style，以及 BMAD Method v6.12.4 Core+BMM 的 29 個 Codex Skills 和五個輕量 BMAD 入口。
 
 1.12.8 支援從 1.12.4 與已驗證的 1.12.5 至 1.12.8 本機候選包升級及交易回復。ReleaseReviewer 回收暫存 refs 時會核對該次工作的 Git runtime、Repo 與原 SHA。詳見 [1.12.8 發行說明](docs/releases/v1.12.8.md)。
 
@@ -76,6 +76,19 @@ Build 預設使用一般模式。Build Auto 只有明確選用、同步子代理
 
 使用 `$codebase-wiki` 明確要求繪製架構、流程或其他支援的圖表。固定版 Archify 會在驗證、交付、內容及瀏覽器檢查全數通過後，才一起寫入圖表與 Wiki 頁面。WorkflowKit 安裝不需要 Node.js；實際發佈圖表需要 Node.js 18+ 和本機瀏覽器。
 
+## BA 邏輯驗證
+
+從支援 installer API 2 的 GitlabWorkSpace 工作台安裝 WorkflowKit。安裝會用
+Windows x64 CPython 3.11 或 3.14 建立專用 `.venv`。通過 Z3、Hypothesis
+和 CrossHair 的實跑檢查後才提交安裝。準備失敗時回復本次安裝或升級。
+
+依賴固定版本及 wheel 雜湊。工作台預設從 PyPI 取用 wheel，也可在相應安裝根的
+`.gitlab-workspace/runtime/ba-verification/wheelhouse/` 提供鎖定的離線 wheel。
+環境依 Python 路徑、版本、ABI 及鎖定檔重用。從 **BA 邏輯驗證** 選取一份
+UTF-8 Markdown 需求文件和來源 Repo，即可使用已驗證的環境。如果環境後續
+遺失或變更，工作台會標記待驗證項目，並可重裝同一版本修復。獨立 Codex 或
+Copilot 會話使用 Python 標準庫。
+
 ## 建置與驗證
 
 ```powershell
@@ -87,7 +100,7 @@ python -X utf8 -B scripts/test.py
 
 BMAD 上游固定於 [v6.12.4](https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v6.12.4) 與提交 `bab9082c3e884e0d72c759bcd1a6d90bcc01be84`。維護者可用固定來源附件、官方 CLI 與 lockfile 重建 Codex payload；一般建置只使用凍結附件，不需要 Node.js 或網路。
 
-本機建置會產生 ZIP、獨立安裝器、`release.json`、`SHA256SUMS` 及離線來源附件。發行格式沿用 `workflowkit-release/v1`、installer API 1 與 status API 1；遠端發布另行處理。
+本機建置會產生 ZIP、獨立安裝器、`release.json`、`SHA256SUMS` 及離線來源附件。發行格式為 `workflowkit-release/v1`，採用 installer API 2 和 status API 1。
 
 ## Commit 準備與 MR 前檢查
 

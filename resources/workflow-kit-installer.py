@@ -11,6 +11,7 @@ import json
 import lzma
 import os
 import re
+import runpy
 import shutil
 import signal
 import stat
@@ -28,7 +29,7 @@ from typing import Any
 PACKAGE = "gitlab-workspace-kit"
 BUNDLE_SCHEMA = "gitlab-workspace-kit/v1"
 INDEX_SCHEMA = "gitlab-workspace-kit-bundle/v1"
-VERSION = '1.12.8'
+VERSION = '1.13.0'
 KIT_EXTENSION_FILES = {'.agents/gitlab-workspace-kit/references/bmad-entrypoints.json': 'e9d5dd547592d601706bd248b8810859918957f2330acd8a552d39797457d472',
  '.agents/gitlab-workspace-kit/references/review-launch.md': '499d88c5b2726bfda3907f6a2c4ce3490d09fc1d2876199d9732fc5d3893ddb4',
  '.agents/gitlab-workspace-kit/references/reviewer-execution.md': '1ddf416d5b6a1ffc9184f330137a3bc1986b6b5b6ce414c890d8669bc17fd3b2',
@@ -36,7 +37,11 @@ KIT_EXTENSION_FILES = {'.agents/gitlab-workspace-kit/references/bmad-entrypoints
  '.agents/gitlab-workspace-kit/references/workflow-repository.md': '9092cf4299bebf3b380fd9016cf11c3e197c8c28602488f23d81c9c9ab2376cc',
  '.agents/gitlab-workspace-kit/review_launch.py': '4dcf155d0fb819e1a1f26185094980765420dcc1f9b010f87e883972e3f740fa',
  '.agents/gitlab-workspace-kit/run.py': '57613535e95c05a736bbc9e35d2fe7aeef769e0c295fa21ed41f9ab2b02b5f8b',
- '.agents/gitlab-workspace-kit/runner-capabilities.json': '9293c2726dd2b2a37c93392d6da6bb92f3923252dfac9a3cdac006b0c541995d'}
+ '.agents/gitlab-workspace-kit/runner-capabilities.json': '55c0612ca1493ab04a1f60b8f034efe2dd5f292a2e04d9e585037ce7fae9fd0e',
+ '.agents/gitlab-workspace-kit/scripts/ba-verification-windows-amd64.txt': '2c5a54a592f62131dbbc12566752160dbe36bc097780901a6cfc011ee41ab666',
+ '.agents/gitlab-workspace-kit/scripts/ba-verification.py': '561bda7a79b70992fe23768e2c7e26f319ce8fcd9c490fa9ae63621af5d0a22d',
+ '.agents/gitlab-workspace-kit/scripts/ba_verification_engines.py': 'fa1f7d04aa98bf0c590891d864d2ca1f2df0bdb401fde2e47d95067862b16b43',
+ '.agents/gitlab-workspace-kit/scripts/ba_verification_save.py': 'b98fb7bbb44c18967cb8d606382f15d34bf4a7c63c9016672d1793d1a1b792e8'}
 BMAD_RUNTIME_FILES = {'_bmad/_config/bmad-help.csv': '4fbd05b07ddd6e8a170d6c511c17ab3232e98f7c90ad8bfedef9a363dbb5f9a0',
  '_bmad/_config/files-manifest.csv': 'c380bab3cd663543c4ff639c552396ded7db735f3362c7bf1394c4e1c0d31624',
  '_bmad/_config/manifest.yaml': '4fa87b4e9cbf66b38302b9f3666d82ddd6a0b93be277c05c90ba07a7ab72f9f1',
@@ -467,6 +472,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
            'capabilities': ['adr',
                             'archaeology',
                             'audit',
+                            'ba-verification',
                             'bmad-entrypoints',
                             'bmad-workflow',
                             'business-analysis',
@@ -493,7 +499,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                      '.agents/gitlab-workspace-kit/references/workflow-repository.md': '9092cf4299bebf3b380fd9016cf11c3e197c8c28602488f23d81c9c9ab2376cc',
                      '.agents/gitlab-workspace-kit/review_launch.py': '4dcf155d0fb819e1a1f26185094980765420dcc1f9b010f87e883972e3f740fa',
                      '.agents/gitlab-workspace-kit/run.py': '57613535e95c05a736bbc9e35d2fe7aeef769e0c295fa21ed41f9ab2b02b5f8b',
-                     '.agents/gitlab-workspace-kit/runner-capabilities.json': '9293c2726dd2b2a37c93392d6da6bb92f3923252dfac9a3cdac006b0c541995d',
+                     '.agents/gitlab-workspace-kit/runner-capabilities.json': '55c0612ca1493ab04a1f60b8f034efe2dd5f292a2e04d9e585037ce7fae9fd0e',
+                     '.agents/gitlab-workspace-kit/scripts/ba-verification-windows-amd64.txt': '2c5a54a592f62131dbbc12566752160dbe36bc097780901a6cfc011ee41ab666',
+                     '.agents/gitlab-workspace-kit/scripts/ba-verification.py': '561bda7a79b70992fe23768e2c7e26f319ce8fcd9c490fa9ae63621af5d0a22d',
+                     '.agents/gitlab-workspace-kit/scripts/ba_verification_engines.py': 'fa1f7d04aa98bf0c590891d864d2ca1f2df0bdb401fde2e47d95067862b16b43',
+                     '.agents/gitlab-workspace-kit/scripts/ba_verification_save.py': 'b98fb7bbb44c18967cb8d606382f15d34bf4a7c63c9016672d1793d1a1b792e8',
                      '.agents/skills/bmad-advanced-elicitation/SKILL.md': '641e04009ef207c8b2f8f2a5d27fc989fd31df2808501f85ed221cd42956d7d7',
                      '.agents/skills/bmad-advanced-elicitation/assets/methods.csv': 'c5647754013ce04b5f225c6083bf49d4418f5fbd3b5ebc818e6323ddbffb863f',
                      '.agents/skills/bmad-advanced-elicitation/customize.toml': '480798b227f1316850e5f4bae41d01bda6b7ac83f9f904d0ce3f43ee6cd9b11e',
@@ -738,7 +748,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                      '.agents/skills/codebase-wiki/assets/synthesis-template.md': '45bb257325b139ffe54f2094f13cd364dd5ee96a535434462b5a8d0b199aebbf',
                      '.agents/skills/codebase-wiki/assets/system-analysis-template.md': 'd833d3dc752c8cc06a97f090e68a1f29cb70ead6723e76a7a8bb9f2367e70d9b',
                      '.agents/skills/codebase-wiki/assets/system-design-template.md': '1df551536536936d95ba8e3bda0970d14461965c6cc9eb794cf4aac453fa34ac',
-                     '.agents/skills/codebase-wiki/assets/target-agents-block.md': '114651f7bbea36880b9530cdee8a73e8484928a400b840db0a10175f7d13b206',
+                     '.agents/skills/codebase-wiki/assets/target-agents-block.md': '9bbf226b1fda7d9ceea1df2eb06ec79953f8aa9d3e310bf7dd1333634054ed57',
                      '.agents/skills/codebase-wiki/assets/wiki-starter/architecture/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                      '.agents/skills/codebase-wiki/assets/wiki-starter/decisions/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                      '.agents/skills/codebase-wiki/assets/wiki-starter/dependencies/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
@@ -756,9 +766,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                      '.agents/skills/codebase-wiki/bin/tgrep-manifest.json': '7e33ba32fd52af6c6ea03f3023d4487d79a7d2823c7e63e3232ca3c0737b6f69',
                      '.agents/skills/codebase-wiki/bin/windows-x64/LICENSE.txt': '968a3f0abba37c91bc9d62164072c706d07db794e38b804cf1fa519d90d3547c',
                      '.agents/skills/codebase-wiki/bin/windows-x64/tgrep.exe': '9b90e4446e2cbf05e1da086547501e35d7b32f0f6d5f687548cf270b07fbd9d7',
-                     '.agents/skills/codebase-wiki/capabilities.json': 'b88e0e0967ffca95dbdfe7beec6731057fc98a0538a0bc239268e9353bd47c71',
+                     '.agents/skills/codebase-wiki/capabilities.json': '55ee4349521e6e36d9c6f6e752466895eab3f0948b5c79e0d4f246f7624b410e',
                      '.agents/skills/codebase-wiki/references/adr-workflow.md': '24c21d699fc1463c9a285fa5db1fa159a7d89b2b9f3277b52433ffb948a9644d',
                      '.agents/skills/codebase-wiki/references/analysis-document-standards.md': '3d3aa3b42cc18a29678dda813306d85450bb182570352ab6adc5af4047c98be8',
+                     '.agents/skills/codebase-wiki/references/ba-model.md': 'f69e95642688fcb9237e6043c679aa355a2d9f3b23a5ac22224ae9968be82764',
+                     '.agents/skills/codebase-wiki/references/ba-verification-workflow.md': '6b02f521df3dfc416d37e40fe5d3425a8b703d60058c7ccbe371cf617ebba355',
                      '.agents/skills/codebase-wiki/references/business-analysis-workflow.md': '79514a0051b33024e14d571e692b12b1fbb787db3cbf854f570f3611245a4d52',
                      '.agents/skills/codebase-wiki/references/code-archaeology-workflow.md': 'c511f7c9fe41bcbfb20255c5089f5808f1e524e9e5d0d52a0a5e2caca89e7b22',
                      '.agents/skills/codebase-wiki/references/code-audit-workflow.md': '8537f718ed14cfa8e733ec2022d34a9f5c6f54fab3cb0397c10108a47b87cf1e',
@@ -769,7 +781,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                      '.agents/skills/codebase-wiki/references/hooks-specification.md': '05a78a612556112b1ac98b4c22c638428ed5ae8323d8cdaed3c090f7de37d15e',
                      '.agents/skills/codebase-wiki/references/ingest-workflow.md': 'a8037cf056dbcce983329bb43d8005498c98e63aaa5298df16f7f9b4837a6cfc',
                      '.agents/skills/codebase-wiki/references/install-workflow.md': '1f39f79f75ed81231660c1e26dd424f24e9154efdf9af39310e190e7c2a606ad',
-                     '.agents/skills/codebase-wiki/references/intent-routing.md': '7c708ad99b678fc5f277c7144eb8039681e0912dc9ab062a6f3c9609f56aeec9',
+                     '.agents/skills/codebase-wiki/references/intent-routing.md': '16b77a9f14728a66c75487ab0cdada41d4a647b9e0949d8c7b84c3073cc3e5da',
                      '.agents/skills/codebase-wiki/references/lint-checklist.md': '6593186b1c0eace750576e3293f54e46ce2f324ffba1ad005f4859db297d253e',
                      '.agents/skills/codebase-wiki/references/log-operations.md': '4df32921aa21afde949026615d619d7122bebdcf55304989467f920d0bc2b990',
                      '.agents/skills/codebase-wiki/references/notebooklm-export-workflow.md': '5d950b688554e7302781388ec8a383c1e7ddee732926675401b05663ea862c69',
@@ -781,7 +793,8 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                      '.agents/skills/codebase-wiki/references/system-analysis-workflow.md': 'e34d4bba47846b216dfcc3de824f3541316b70e8e608f8248a388370193f51ff',
                      '.agents/skills/codebase-wiki/references/system-design-workflow.md': 'f7e4713da8689dc5509b1febe772b26e76613cbcae81e6c4f94d8a059f9843d3',
                      '.agents/skills/codebase-wiki/references/visualization-workflow.md': '5e426efbe60bccb0c8d572f8a809e44c887ad4a93b1ea0daff0d979ea64a820b',
-                     '.agents/skills/codebase-wiki/scripts/bounded_process.py': '84feef0191e7e378eac207d8504aad69091aa78f2839a3f24fb155258b37dc4f',
+                     '.agents/skills/codebase-wiki/scripts/ba_verification.py': '56d9df7b162585a9797593f187bfafbdf092ae2360414d64a14c0f0d63de2e41',
+                     '.agents/skills/codebase-wiki/scripts/bounded_process.py': '9fda0fb823a51b237a21280a05b32c915a8c182bf9c875af7d64d94429ec2355',
                      '.agents/skills/codebase-wiki/scripts/check-dual-entry-sync.py': 'a2a57b8207e434da32af330f839e6643896ca4481887f1ad1cd7259a39def799',
                      '.agents/skills/codebase-wiki/scripts/check-stale.py': 'df5077d287ed3e396be63fa504e50f4d6d15280f4aa35ed06f3ecc2746a93014',
                      '.agents/skills/codebase-wiki/scripts/explore-functions.py': '7ead7198cb5ccbdebdfef8ba4b429728e54a94e3201ce751497d827c8d201284',
@@ -794,23 +807,24 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                      '.agents/skills/codebase-wiki/scripts/hooks/wiki-write-guard.py': '5c0444c67b05e9ec5425c9e80927b6f056437ef03c4ab7537a840d33ee1602c8',
                      '.agents/skills/codebase-wiki/scripts/ingest-coverage.py': 'fee3b1f92ac266581f4bc0407a2d07e47956079ca4a7094481cd2d03b0d72f7e',
                      '.agents/skills/codebase-wiki/scripts/ingest_coverage.py': 'fcdb274c443211d146a288a5633b77f5928e292d06d0e0886b7743eef1f878cf',
-                     '.agents/skills/codebase-wiki/scripts/install-framework.py': 'dff0feda5adaa7540c436c9b08a07f9d14948cabf37f6394951ec0a10e4ea925',
+                     '.agents/skills/codebase-wiki/scripts/install-framework.py': '7eb7ce733bd3a62edce3e1afb1110c0b5b66dfa8266c81930af23d3f4dd6a2b1',
                      '.agents/skills/codebase-wiki/scripts/lint-wiki.py': '9da30fa633dced602106d66440b141843cb492d83f5dce9fc5cb16071734f4ba',
                      '.agents/skills/codebase-wiki/scripts/notebooklm_exporter.py': '1283fc8a63f13c39e85f4e5e051d063863576046855a5a5d15bd9b87e5424694',
                      '.agents/skills/codebase-wiki/scripts/offline-git.py': 'f43a6328e1b218b8d091088708b65977f248ff52cbbf5b2b583c083407ce5157',
                      '.agents/skills/codebase-wiki/scripts/offline_git.py': 'f96c33c8c1e94328a8cb9be8478c7a8a781b6a863a690399c07bdf419f56cd49',
-                     '.agents/skills/codebase-wiki/scripts/parity-check.py': 'ce4ffd9beec23a3339b052f06af786f8a627481c03e958417b46042a3b834249',
+                     '.agents/skills/codebase-wiki/scripts/parity-check.py': '50beb47a26e375c8d12932b8e68b8cb73f4f59e4ca0d3963fa7855944f69b0f6',
                      '.agents/skills/codebase-wiki/scripts/project_scanner.py': '47f9551257028b918bb18fc6db98c85e2b54682561a650156f7a50870ad3d350',
-                     '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '77ced6490ed3a396ede128e82afbc867118d38ff962d36923bf3e61c4ee6e11b',
+                     '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '096d60408476cd8241f478fdee615bf7be5e924a4956b1de15b6ac4ff9b55faa',
                      '.agents/skills/codebase-wiki/scripts/scan-project.py': 'd293f69509e0a0c85a89d642b9ca568f5e19d9fbb354068a3716c3a4f3db5a8f',
                      '.agents/skills/codebase-wiki/scripts/tgrep-search.py': '53b2e09b18cda940301dcdbd82b68f127939113861ef76a58903af7e75e10dd4',
                      '.agents/skills/codebase-wiki/scripts/validate-code-audit.py': '73623260a02163a52705bc93a3c6f69d9eb442eaa24824f56bdf2068abf4968f',
                      '.agents/skills/codebase-wiki/scripts/validate-frontmatter.py': '187ec3f53e5c74e2ccfb7b553f41be42d2c5ad9929114107b5309584355ebf27',
                      '.agents/skills/codebase-wiki/scripts/validate-log.py': 'cfd751e857d93a5bb91d8f9f058ce02069fb035f9e752142989e25001ff25fe1',
+                     '.agents/skills/codebase-wiki/scripts/verify-ba.py': '6210326e0372a39374671cfdff6fdaeba78472b625edda6c2a117fa3c129da66',
                      '.agents/skills/codebase-wiki/scripts/wiki-stats.py': '33453aadb08390378961dbe1b96368dcd9bf9caab7cc0ddbce38e5ecec820494',
                      '.agents/skills/codebase-wiki/scripts/wiki-visualize.py': '99d51e70dea5ec047fb971b500ff5f9362a950d18d3c8af8ab391099c1dab641',
                      '.agents/skills/codebase-wiki/scripts/wiki-write.py': 'e2375b8085f6138b0aaec378732a9dd5635bb16261d833d593e8d93fc8ef3186',
-                     '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': 'd07c242a65f933334d428b394eef9b3c5abbc839ee4449ada41f54c38cf4c67d',
+                     '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': '82b5cade03c5ca99a8e2b67ca14a21dade023a33fded2ad72c41c6df7d7d7516',
                      '.agents/skills/codebase-wiki/vendor/archify-manifest.json': 'a6fb917ed9ea2368dc8b7714a0b1d4767ff533b7fbc9d6437e350466be791980',
                      '.agents/skills/codebase-wiki/vendor/archify/LICENSE': 'b799ab081703e7821ae5096d2c1abdf14bbdc75e8ea1c4045998c36ed6db9706',
                      '.agents/skills/codebase-wiki/vendor/archify/SKILL.md': '93434ad579983f4cff639c2b7230c311e0785cc48a25b66b1498e1802be7de91',
@@ -1258,8 +1272,8 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                                                                            'upstream_sha256': '7278538237eae56d4b56f5f2046c821619ac436b4ae62ddbd9fc6ae5a3ada71a'}}},
                         'codebase-wiki': {'added': {},
                                           'replaced': {'.agents/skills/codebase-wiki/SKILL.md': {'overlay_sha256': '287bdd002e6800e40db5a2a7eef16ba08ce8b0d35bb50fe29655faefd88d4769',
-                                                                                                 'upstream_sha256': '2c5155b723eeafe95ebff7df62588ca17b3c194c46aebf7b66896cde3e9f1b2a'}}}},
-           'payloadSha256': 'f84b3005bae5e091dc1ab749a34a96608f0010063bbc670c32a6695e65db3595',
+                                                                                                 'upstream_sha256': '69b56010e5233005911f95589646e4b5f8320426080c2f409403fcb1789a21d5'}}}},
+           'payloadSha256': 'ff3d16ef76f4837cac4f4882d2058061da61ad012a2c2046f6a2329ddda41293',
            'profileHashes': {'group-instructions.md': '7de1c4efa40723fe5014593c766e141ee45e25e3460e47eca0faa361cba57049',
                              'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                              'profile.md': '023408cc00cc86350ff0ba3dfc29423074e2d4b9d0bb53d2d6da11bd4e48f0ef'},
@@ -1306,6 +1320,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                      'capabilities': ['adr',
                                                       'archaeology',
                                                       'audit',
+                                                      'ba-verification',
                                                       'business-analysis',
                                                       'commit-draft',
                                                       'functional-exploration',
@@ -1330,7 +1345,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                '.agents/gitlab-workspace-kit/references/workflow-repository.md': '9092cf4299bebf3b380fd9016cf11c3e197c8c28602488f23d81c9c9ab2376cc',
                                                '.agents/gitlab-workspace-kit/review_launch.py': '4dcf155d0fb819e1a1f26185094980765420dcc1f9b010f87e883972e3f740fa',
                                                '.agents/gitlab-workspace-kit/run.py': '57613535e95c05a736bbc9e35d2fe7aeef769e0c295fa21ed41f9ab2b02b5f8b',
-                                               '.agents/gitlab-workspace-kit/runner-capabilities.json': '9293c2726dd2b2a37c93392d6da6bb92f3923252dfac9a3cdac006b0c541995d',
+                                               '.agents/gitlab-workspace-kit/runner-capabilities.json': '55c0612ca1493ab04a1f60b8f034efe2dd5f292a2e04d9e585037ce7fae9fd0e',
+                                               '.agents/gitlab-workspace-kit/scripts/ba-verification-windows-amd64.txt': '2c5a54a592f62131dbbc12566752160dbe36bc097780901a6cfc011ee41ab666',
+                                               '.agents/gitlab-workspace-kit/scripts/ba-verification.py': '561bda7a79b70992fe23768e2c7e26f319ce8fcd9c490fa9ae63621af5d0a22d',
+                                               '.agents/gitlab-workspace-kit/scripts/ba_verification_engines.py': 'fa1f7d04aa98bf0c590891d864d2ca1f2df0bdb401fde2e47d95067862b16b43',
+                                               '.agents/gitlab-workspace-kit/scripts/ba_verification_save.py': 'b98fb7bbb44c18967cb8d606382f15d34bf4a7c63c9016672d1793d1a1b792e8',
                                                '.agents/skills/codebase-wiki/SKILL.md': '287bdd002e6800e40db5a2a7eef16ba08ce8b0d35bb50fe29655faefd88d4769',
                                                '.agents/skills/codebase-wiki/VERSION': '967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32',
                                                '.agents/skills/codebase-wiki/agents/openai.yaml': '9271764c5926e0b6bdbdb6dc3c85b993239457af0fd8afb1bf5d4eb5ff69f16f',
@@ -1361,7 +1380,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                '.agents/skills/codebase-wiki/assets/synthesis-template.md': '45bb257325b139ffe54f2094f13cd364dd5ee96a535434462b5a8d0b199aebbf',
                                                '.agents/skills/codebase-wiki/assets/system-analysis-template.md': 'd833d3dc752c8cc06a97f090e68a1f29cb70ead6723e76a7a8bb9f2367e70d9b',
                                                '.agents/skills/codebase-wiki/assets/system-design-template.md': '1df551536536936d95ba8e3bda0970d14461965c6cc9eb794cf4aac453fa34ac',
-                                               '.agents/skills/codebase-wiki/assets/target-agents-block.md': '114651f7bbea36880b9530cdee8a73e8484928a400b840db0a10175f7d13b206',
+                                               '.agents/skills/codebase-wiki/assets/target-agents-block.md': '9bbf226b1fda7d9ceea1df2eb06ec79953f8aa9d3e310bf7dd1333634054ed57',
                                                '.agents/skills/codebase-wiki/assets/wiki-starter/architecture/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                                                '.agents/skills/codebase-wiki/assets/wiki-starter/decisions/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                                                '.agents/skills/codebase-wiki/assets/wiki-starter/dependencies/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
@@ -1379,9 +1398,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                '.agents/skills/codebase-wiki/bin/tgrep-manifest.json': '7e33ba32fd52af6c6ea03f3023d4487d79a7d2823c7e63e3232ca3c0737b6f69',
                                                '.agents/skills/codebase-wiki/bin/windows-x64/LICENSE.txt': '968a3f0abba37c91bc9d62164072c706d07db794e38b804cf1fa519d90d3547c',
                                                '.agents/skills/codebase-wiki/bin/windows-x64/tgrep.exe': '9b90e4446e2cbf05e1da086547501e35d7b32f0f6d5f687548cf270b07fbd9d7',
-                                               '.agents/skills/codebase-wiki/capabilities.json': 'b88e0e0967ffca95dbdfe7beec6731057fc98a0538a0bc239268e9353bd47c71',
+                                               '.agents/skills/codebase-wiki/capabilities.json': '55ee4349521e6e36d9c6f6e752466895eab3f0948b5c79e0d4f246f7624b410e',
                                                '.agents/skills/codebase-wiki/references/adr-workflow.md': '24c21d699fc1463c9a285fa5db1fa159a7d89b2b9f3277b52433ffb948a9644d',
                                                '.agents/skills/codebase-wiki/references/analysis-document-standards.md': '3d3aa3b42cc18a29678dda813306d85450bb182570352ab6adc5af4047c98be8',
+                                               '.agents/skills/codebase-wiki/references/ba-model.md': 'f69e95642688fcb9237e6043c679aa355a2d9f3b23a5ac22224ae9968be82764',
+                                               '.agents/skills/codebase-wiki/references/ba-verification-workflow.md': '6b02f521df3dfc416d37e40fe5d3425a8b703d60058c7ccbe371cf617ebba355',
                                                '.agents/skills/codebase-wiki/references/business-analysis-workflow.md': '79514a0051b33024e14d571e692b12b1fbb787db3cbf854f570f3611245a4d52',
                                                '.agents/skills/codebase-wiki/references/code-archaeology-workflow.md': 'c511f7c9fe41bcbfb20255c5089f5808f1e524e9e5d0d52a0a5e2caca89e7b22',
                                                '.agents/skills/codebase-wiki/references/code-audit-workflow.md': '8537f718ed14cfa8e733ec2022d34a9f5c6f54fab3cb0397c10108a47b87cf1e',
@@ -1392,7 +1413,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                '.agents/skills/codebase-wiki/references/hooks-specification.md': '05a78a612556112b1ac98b4c22c638428ed5ae8323d8cdaed3c090f7de37d15e',
                                                '.agents/skills/codebase-wiki/references/ingest-workflow.md': 'a8037cf056dbcce983329bb43d8005498c98e63aaa5298df16f7f9b4837a6cfc',
                                                '.agents/skills/codebase-wiki/references/install-workflow.md': '1f39f79f75ed81231660c1e26dd424f24e9154efdf9af39310e190e7c2a606ad',
-                                               '.agents/skills/codebase-wiki/references/intent-routing.md': '7c708ad99b678fc5f277c7144eb8039681e0912dc9ab062a6f3c9609f56aeec9',
+                                               '.agents/skills/codebase-wiki/references/intent-routing.md': '16b77a9f14728a66c75487ab0cdada41d4a647b9e0949d8c7b84c3073cc3e5da',
                                                '.agents/skills/codebase-wiki/references/lint-checklist.md': '6593186b1c0eace750576e3293f54e46ce2f324ffba1ad005f4859db297d253e',
                                                '.agents/skills/codebase-wiki/references/log-operations.md': '4df32921aa21afde949026615d619d7122bebdcf55304989467f920d0bc2b990',
                                                '.agents/skills/codebase-wiki/references/notebooklm-export-workflow.md': '5d950b688554e7302781388ec8a383c1e7ddee732926675401b05663ea862c69',
@@ -1404,7 +1425,8 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                '.agents/skills/codebase-wiki/references/system-analysis-workflow.md': 'e34d4bba47846b216dfcc3de824f3541316b70e8e608f8248a388370193f51ff',
                                                '.agents/skills/codebase-wiki/references/system-design-workflow.md': 'f7e4713da8689dc5509b1febe772b26e76613cbcae81e6c4f94d8a059f9843d3',
                                                '.agents/skills/codebase-wiki/references/visualization-workflow.md': '5e426efbe60bccb0c8d572f8a809e44c887ad4a93b1ea0daff0d979ea64a820b',
-                                               '.agents/skills/codebase-wiki/scripts/bounded_process.py': '84feef0191e7e378eac207d8504aad69091aa78f2839a3f24fb155258b37dc4f',
+                                               '.agents/skills/codebase-wiki/scripts/ba_verification.py': '56d9df7b162585a9797593f187bfafbdf092ae2360414d64a14c0f0d63de2e41',
+                                               '.agents/skills/codebase-wiki/scripts/bounded_process.py': '9fda0fb823a51b237a21280a05b32c915a8c182bf9c875af7d64d94429ec2355',
                                                '.agents/skills/codebase-wiki/scripts/check-dual-entry-sync.py': 'a2a57b8207e434da32af330f839e6643896ca4481887f1ad1cd7259a39def799',
                                                '.agents/skills/codebase-wiki/scripts/check-stale.py': 'df5077d287ed3e396be63fa504e50f4d6d15280f4aa35ed06f3ecc2746a93014',
                                                '.agents/skills/codebase-wiki/scripts/explore-functions.py': '7ead7198cb5ccbdebdfef8ba4b429728e54a94e3201ce751497d827c8d201284',
@@ -1417,23 +1439,24 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                '.agents/skills/codebase-wiki/scripts/hooks/wiki-write-guard.py': '5c0444c67b05e9ec5425c9e80927b6f056437ef03c4ab7537a840d33ee1602c8',
                                                '.agents/skills/codebase-wiki/scripts/ingest-coverage.py': 'fee3b1f92ac266581f4bc0407a2d07e47956079ca4a7094481cd2d03b0d72f7e',
                                                '.agents/skills/codebase-wiki/scripts/ingest_coverage.py': 'fcdb274c443211d146a288a5633b77f5928e292d06d0e0886b7743eef1f878cf',
-                                               '.agents/skills/codebase-wiki/scripts/install-framework.py': 'dff0feda5adaa7540c436c9b08a07f9d14948cabf37f6394951ec0a10e4ea925',
+                                               '.agents/skills/codebase-wiki/scripts/install-framework.py': '7eb7ce733bd3a62edce3e1afb1110c0b5b66dfa8266c81930af23d3f4dd6a2b1',
                                                '.agents/skills/codebase-wiki/scripts/lint-wiki.py': '9da30fa633dced602106d66440b141843cb492d83f5dce9fc5cb16071734f4ba',
                                                '.agents/skills/codebase-wiki/scripts/notebooklm_exporter.py': '1283fc8a63f13c39e85f4e5e051d063863576046855a5a5d15bd9b87e5424694',
                                                '.agents/skills/codebase-wiki/scripts/offline-git.py': 'f43a6328e1b218b8d091088708b65977f248ff52cbbf5b2b583c083407ce5157',
                                                '.agents/skills/codebase-wiki/scripts/offline_git.py': 'f96c33c8c1e94328a8cb9be8478c7a8a781b6a863a690399c07bdf419f56cd49',
-                                               '.agents/skills/codebase-wiki/scripts/parity-check.py': 'ce4ffd9beec23a3339b052f06af786f8a627481c03e958417b46042a3b834249',
+                                               '.agents/skills/codebase-wiki/scripts/parity-check.py': '50beb47a26e375c8d12932b8e68b8cb73f4f59e4ca0d3963fa7855944f69b0f6',
                                                '.agents/skills/codebase-wiki/scripts/project_scanner.py': '47f9551257028b918bb18fc6db98c85e2b54682561a650156f7a50870ad3d350',
-                                               '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '77ced6490ed3a396ede128e82afbc867118d38ff962d36923bf3e61c4ee6e11b',
+                                               '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '096d60408476cd8241f478fdee615bf7be5e924a4956b1de15b6ac4ff9b55faa',
                                                '.agents/skills/codebase-wiki/scripts/scan-project.py': 'd293f69509e0a0c85a89d642b9ca568f5e19d9fbb354068a3716c3a4f3db5a8f',
                                                '.agents/skills/codebase-wiki/scripts/tgrep-search.py': '53b2e09b18cda940301dcdbd82b68f127939113861ef76a58903af7e75e10dd4',
                                                '.agents/skills/codebase-wiki/scripts/validate-code-audit.py': '73623260a02163a52705bc93a3c6f69d9eb442eaa24824f56bdf2068abf4968f',
                                                '.agents/skills/codebase-wiki/scripts/validate-frontmatter.py': '187ec3f53e5c74e2ccfb7b553f41be42d2c5ad9929114107b5309584355ebf27',
                                                '.agents/skills/codebase-wiki/scripts/validate-log.py': 'cfd751e857d93a5bb91d8f9f058ce02069fb035f9e752142989e25001ff25fe1',
+                                               '.agents/skills/codebase-wiki/scripts/verify-ba.py': '6210326e0372a39374671cfdff6fdaeba78472b625edda6c2a117fa3c129da66',
                                                '.agents/skills/codebase-wiki/scripts/wiki-stats.py': '33453aadb08390378961dbe1b96368dcd9bf9caab7cc0ddbce38e5ecec820494',
                                                '.agents/skills/codebase-wiki/scripts/wiki-visualize.py': '99d51e70dea5ec047fb971b500ff5f9362a950d18d3c8af8ab391099c1dab641',
                                                '.agents/skills/codebase-wiki/scripts/wiki-write.py': 'e2375b8085f6138b0aaec378732a9dd5635bb16261d833d593e8d93fc8ef3186',
-                                               '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': 'd07c242a65f933334d428b394eef9b3c5abbc839ee4449ada41f54c38cf4c67d',
+                                               '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': '82b5cade03c5ca99a8e2b67ca14a21dade023a33fded2ad72c41c6df7d7d7516',
                                                '.agents/skills/codebase-wiki/vendor/archify-manifest.json': 'a6fb917ed9ea2368dc8b7714a0b1d4767ff533b7fbc9d6437e350466be791980',
                                                '.agents/skills/codebase-wiki/vendor/archify/LICENSE': 'b799ab081703e7821ae5096d2c1abdf14bbdc75e8ea1c4045998c36ed6db9706',
                                                '.agents/skills/codebase-wiki/vendor/archify/SKILL.md': '93434ad579983f4cff639c2b7230c311e0785cc48a25b66b1498e1802be7de91',
@@ -1746,8 +1769,8 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                                                                                                                                           'upstream_sha256': 'f804d66d1801ac2dadc9d0a4c334645cfbb7a8cd1a7de112ddfb952c056a580b'}}},
                                                   'codebase-wiki': {'added': {},
                                                                     'replaced': {'.agents/skills/codebase-wiki/SKILL.md': {'overlay_sha256': '287bdd002e6800e40db5a2a7eef16ba08ce8b0d35bb50fe29655faefd88d4769',
-                                                                                                                           'upstream_sha256': '2c5155b723eeafe95ebff7df62588ca17b3c194c46aebf7b66896cde3e9f1b2a'}}}},
-                                     'payloadSha256': 'bf17dc0a4aa6706ee45c0644ccb88da8a1f6c042dd1d07ac08824ad8d71eae59',
+                                                                                                                           'upstream_sha256': '69b56010e5233005911f95589646e4b5f8320426080c2f409403fcb1789a21d5'}}}},
+                                     'payloadSha256': 'ba87b2c9c9726b3fe3c33ce97c0d8e3b98a560825484e31390f06d3928cd6b66',
                                      'profileHashes': {'group-instructions.md': '7de1c4efa40723fe5014593c766e141ee45e25e3460e47eca0faa361cba57049',
                                                        'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                                                        'profile.md': '023408cc00cc86350ff0ba3dfc29423074e2d4b9d0bb53d2d6da11bd4e48f0ef'},
@@ -1785,6 +1808,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                 'capabilities': ['adr',
                                  'archaeology',
                                  'audit',
+                                 'ba-verification',
                                  'bmad-entrypoints',
                                  'bmad-workflow',
                                  'business-analysis',
@@ -1811,7 +1835,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/gitlab-workspace-kit/references/workflow-repository.md': '9092cf4299bebf3b380fd9016cf11c3e197c8c28602488f23d81c9c9ab2376cc',
                           '.agents/gitlab-workspace-kit/review_launch.py': '4dcf155d0fb819e1a1f26185094980765420dcc1f9b010f87e883972e3f740fa',
                           '.agents/gitlab-workspace-kit/run.py': '57613535e95c05a736bbc9e35d2fe7aeef769e0c295fa21ed41f9ab2b02b5f8b',
-                          '.agents/gitlab-workspace-kit/runner-capabilities.json': '9293c2726dd2b2a37c93392d6da6bb92f3923252dfac9a3cdac006b0c541995d',
+                          '.agents/gitlab-workspace-kit/runner-capabilities.json': '55c0612ca1493ab04a1f60b8f034efe2dd5f292a2e04d9e585037ce7fae9fd0e',
+                          '.agents/gitlab-workspace-kit/scripts/ba-verification-windows-amd64.txt': '2c5a54a592f62131dbbc12566752160dbe36bc097780901a6cfc011ee41ab666',
+                          '.agents/gitlab-workspace-kit/scripts/ba-verification.py': '561bda7a79b70992fe23768e2c7e26f319ce8fcd9c490fa9ae63621af5d0a22d',
+                          '.agents/gitlab-workspace-kit/scripts/ba_verification_engines.py': 'fa1f7d04aa98bf0c590891d864d2ca1f2df0bdb401fde2e47d95067862b16b43',
+                          '.agents/gitlab-workspace-kit/scripts/ba_verification_save.py': 'b98fb7bbb44c18967cb8d606382f15d34bf4a7c63c9016672d1793d1a1b792e8',
                           '.agents/skills/bmad-advanced-elicitation/SKILL.md': '641e04009ef207c8b2f8f2a5d27fc989fd31df2808501f85ed221cd42956d7d7',
                           '.agents/skills/bmad-advanced-elicitation/assets/methods.csv': 'c5647754013ce04b5f225c6083bf49d4418f5fbd3b5ebc818e6323ddbffb863f',
                           '.agents/skills/bmad-advanced-elicitation/customize.toml': '480798b227f1316850e5f4bae41d01bda6b7ac83f9f904d0ce3f43ee6cd9b11e',
@@ -2026,7 +2054,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/skills/bmad-walkthrough/step-03-detail-pass.md': 'a600082776e0b6badace8ef9a4e5b06ba357db34537fffb92a163db9c4c90736',
                           '.agents/skills/bmad-walkthrough/step-04-testing.md': 'f48f6549ce52bdf7e5193f74f3b122305ebb36b16fc24d3fc688aa625e12b0cd',
                           '.agents/skills/bmad-walkthrough/step-05-wrapup.md': 'e74605a7c4c3e23e3735670f0369daafa3a70859ee1aa982f07f070ee451db36',
-                          '.agents/skills/codebase-wiki/SKILL.md': '2c5155b723eeafe95ebff7df62588ca17b3c194c46aebf7b66896cde3e9f1b2a',
+                          '.agents/skills/codebase-wiki/SKILL.md': '69b56010e5233005911f95589646e4b5f8320426080c2f409403fcb1789a21d5',
                           '.agents/skills/codebase-wiki/VERSION': '967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32',
                           '.agents/skills/codebase-wiki/agents/openai.yaml': '9271764c5926e0b6bdbdb6dc3c85b993239457af0fd8afb1bf5d4eb5ff69f16f',
                           '.agents/skills/codebase-wiki/assets/adr-template.md': '997ef0b94714ec9f4f55eb76c5b8f90f1b8a662e12f6e0d003c1ed8bf7abac76',
@@ -2056,7 +2084,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/skills/codebase-wiki/assets/synthesis-template.md': '45bb257325b139ffe54f2094f13cd364dd5ee96a535434462b5a8d0b199aebbf',
                           '.agents/skills/codebase-wiki/assets/system-analysis-template.md': 'd833d3dc752c8cc06a97f090e68a1f29cb70ead6723e76a7a8bb9f2367e70d9b',
                           '.agents/skills/codebase-wiki/assets/system-design-template.md': '1df551536536936d95ba8e3bda0970d14461965c6cc9eb794cf4aac453fa34ac',
-                          '.agents/skills/codebase-wiki/assets/target-agents-block.md': '114651f7bbea36880b9530cdee8a73e8484928a400b840db0a10175f7d13b206',
+                          '.agents/skills/codebase-wiki/assets/target-agents-block.md': '9bbf226b1fda7d9ceea1df2eb06ec79953f8aa9d3e310bf7dd1333634054ed57',
                           '.agents/skills/codebase-wiki/assets/wiki-starter/architecture/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                           '.agents/skills/codebase-wiki/assets/wiki-starter/decisions/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                           '.agents/skills/codebase-wiki/assets/wiki-starter/dependencies/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
@@ -2074,9 +2102,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/skills/codebase-wiki/bin/tgrep-manifest.json': '7e33ba32fd52af6c6ea03f3023d4487d79a7d2823c7e63e3232ca3c0737b6f69',
                           '.agents/skills/codebase-wiki/bin/windows-x64/LICENSE.txt': '968a3f0abba37c91bc9d62164072c706d07db794e38b804cf1fa519d90d3547c',
                           '.agents/skills/codebase-wiki/bin/windows-x64/tgrep.exe': '9b90e4446e2cbf05e1da086547501e35d7b32f0f6d5f687548cf270b07fbd9d7',
-                          '.agents/skills/codebase-wiki/capabilities.json': 'b88e0e0967ffca95dbdfe7beec6731057fc98a0538a0bc239268e9353bd47c71',
+                          '.agents/skills/codebase-wiki/capabilities.json': '55ee4349521e6e36d9c6f6e752466895eab3f0948b5c79e0d4f246f7624b410e',
                           '.agents/skills/codebase-wiki/references/adr-workflow.md': '24c21d699fc1463c9a285fa5db1fa159a7d89b2b9f3277b52433ffb948a9644d',
                           '.agents/skills/codebase-wiki/references/analysis-document-standards.md': '3d3aa3b42cc18a29678dda813306d85450bb182570352ab6adc5af4047c98be8',
+                          '.agents/skills/codebase-wiki/references/ba-model.md': 'f69e95642688fcb9237e6043c679aa355a2d9f3b23a5ac22224ae9968be82764',
+                          '.agents/skills/codebase-wiki/references/ba-verification-workflow.md': '6b02f521df3dfc416d37e40fe5d3425a8b703d60058c7ccbe371cf617ebba355',
                           '.agents/skills/codebase-wiki/references/business-analysis-workflow.md': '79514a0051b33024e14d571e692b12b1fbb787db3cbf854f570f3611245a4d52',
                           '.agents/skills/codebase-wiki/references/code-archaeology-workflow.md': 'c511f7c9fe41bcbfb20255c5089f5808f1e524e9e5d0d52a0a5e2caca89e7b22',
                           '.agents/skills/codebase-wiki/references/code-audit-workflow.md': '8537f718ed14cfa8e733ec2022d34a9f5c6f54fab3cb0397c10108a47b87cf1e',
@@ -2087,7 +2117,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/skills/codebase-wiki/references/hooks-specification.md': '05a78a612556112b1ac98b4c22c638428ed5ae8323d8cdaed3c090f7de37d15e',
                           '.agents/skills/codebase-wiki/references/ingest-workflow.md': 'a8037cf056dbcce983329bb43d8005498c98e63aaa5298df16f7f9b4837a6cfc',
                           '.agents/skills/codebase-wiki/references/install-workflow.md': '1f39f79f75ed81231660c1e26dd424f24e9154efdf9af39310e190e7c2a606ad',
-                          '.agents/skills/codebase-wiki/references/intent-routing.md': '7c708ad99b678fc5f277c7144eb8039681e0912dc9ab062a6f3c9609f56aeec9',
+                          '.agents/skills/codebase-wiki/references/intent-routing.md': '16b77a9f14728a66c75487ab0cdada41d4a647b9e0949d8c7b84c3073cc3e5da',
                           '.agents/skills/codebase-wiki/references/lint-checklist.md': '6593186b1c0eace750576e3293f54e46ce2f324ffba1ad005f4859db297d253e',
                           '.agents/skills/codebase-wiki/references/log-operations.md': '4df32921aa21afde949026615d619d7122bebdcf55304989467f920d0bc2b990',
                           '.agents/skills/codebase-wiki/references/notebooklm-export-workflow.md': '5d950b688554e7302781388ec8a383c1e7ddee732926675401b05663ea862c69',
@@ -2099,7 +2129,8 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/skills/codebase-wiki/references/system-analysis-workflow.md': 'e34d4bba47846b216dfcc3de824f3541316b70e8e608f8248a388370193f51ff',
                           '.agents/skills/codebase-wiki/references/system-design-workflow.md': 'f7e4713da8689dc5509b1febe772b26e76613cbcae81e6c4f94d8a059f9843d3',
                           '.agents/skills/codebase-wiki/references/visualization-workflow.md': '5e426efbe60bccb0c8d572f8a809e44c887ad4a93b1ea0daff0d979ea64a820b',
-                          '.agents/skills/codebase-wiki/scripts/bounded_process.py': '84feef0191e7e378eac207d8504aad69091aa78f2839a3f24fb155258b37dc4f',
+                          '.agents/skills/codebase-wiki/scripts/ba_verification.py': '56d9df7b162585a9797593f187bfafbdf092ae2360414d64a14c0f0d63de2e41',
+                          '.agents/skills/codebase-wiki/scripts/bounded_process.py': '9fda0fb823a51b237a21280a05b32c915a8c182bf9c875af7d64d94429ec2355',
                           '.agents/skills/codebase-wiki/scripts/check-dual-entry-sync.py': 'a2a57b8207e434da32af330f839e6643896ca4481887f1ad1cd7259a39def799',
                           '.agents/skills/codebase-wiki/scripts/check-stale.py': 'df5077d287ed3e396be63fa504e50f4d6d15280f4aa35ed06f3ecc2746a93014',
                           '.agents/skills/codebase-wiki/scripts/explore-functions.py': '7ead7198cb5ccbdebdfef8ba4b429728e54a94e3201ce751497d827c8d201284',
@@ -2112,23 +2143,24 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                           '.agents/skills/codebase-wiki/scripts/hooks/wiki-write-guard.py': '5c0444c67b05e9ec5425c9e80927b6f056437ef03c4ab7537a840d33ee1602c8',
                           '.agents/skills/codebase-wiki/scripts/ingest-coverage.py': 'fee3b1f92ac266581f4bc0407a2d07e47956079ca4a7094481cd2d03b0d72f7e',
                           '.agents/skills/codebase-wiki/scripts/ingest_coverage.py': 'fcdb274c443211d146a288a5633b77f5928e292d06d0e0886b7743eef1f878cf',
-                          '.agents/skills/codebase-wiki/scripts/install-framework.py': 'dff0feda5adaa7540c436c9b08a07f9d14948cabf37f6394951ec0a10e4ea925',
+                          '.agents/skills/codebase-wiki/scripts/install-framework.py': '7eb7ce733bd3a62edce3e1afb1110c0b5b66dfa8266c81930af23d3f4dd6a2b1',
                           '.agents/skills/codebase-wiki/scripts/lint-wiki.py': '9da30fa633dced602106d66440b141843cb492d83f5dce9fc5cb16071734f4ba',
                           '.agents/skills/codebase-wiki/scripts/notebooklm_exporter.py': '1283fc8a63f13c39e85f4e5e051d063863576046855a5a5d15bd9b87e5424694',
                           '.agents/skills/codebase-wiki/scripts/offline-git.py': 'f43a6328e1b218b8d091088708b65977f248ff52cbbf5b2b583c083407ce5157',
                           '.agents/skills/codebase-wiki/scripts/offline_git.py': 'f96c33c8c1e94328a8cb9be8478c7a8a781b6a863a690399c07bdf419f56cd49',
-                          '.agents/skills/codebase-wiki/scripts/parity-check.py': 'ce4ffd9beec23a3339b052f06af786f8a627481c03e958417b46042a3b834249',
+                          '.agents/skills/codebase-wiki/scripts/parity-check.py': '50beb47a26e375c8d12932b8e68b8cb73f4f59e4ca0d3963fa7855944f69b0f6',
                           '.agents/skills/codebase-wiki/scripts/project_scanner.py': '47f9551257028b918bb18fc6db98c85e2b54682561a650156f7a50870ad3d350',
-                          '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '77ced6490ed3a396ede128e82afbc867118d38ff962d36923bf3e61c4ee6e11b',
+                          '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '096d60408476cd8241f478fdee615bf7be5e924a4956b1de15b6ac4ff9b55faa',
                           '.agents/skills/codebase-wiki/scripts/scan-project.py': 'd293f69509e0a0c85a89d642b9ca568f5e19d9fbb354068a3716c3a4f3db5a8f',
                           '.agents/skills/codebase-wiki/scripts/tgrep-search.py': '53b2e09b18cda940301dcdbd82b68f127939113861ef76a58903af7e75e10dd4',
                           '.agents/skills/codebase-wiki/scripts/validate-code-audit.py': '73623260a02163a52705bc93a3c6f69d9eb442eaa24824f56bdf2068abf4968f',
                           '.agents/skills/codebase-wiki/scripts/validate-frontmatter.py': '187ec3f53e5c74e2ccfb7b553f41be42d2c5ad9929114107b5309584355ebf27',
                           '.agents/skills/codebase-wiki/scripts/validate-log.py': 'cfd751e857d93a5bb91d8f9f058ce02069fb035f9e752142989e25001ff25fe1',
+                          '.agents/skills/codebase-wiki/scripts/verify-ba.py': '6210326e0372a39374671cfdff6fdaeba78472b625edda6c2a117fa3c129da66',
                           '.agents/skills/codebase-wiki/scripts/wiki-stats.py': '33453aadb08390378961dbe1b96368dcd9bf9caab7cc0ddbce38e5ecec820494',
                           '.agents/skills/codebase-wiki/scripts/wiki-visualize.py': '99d51e70dea5ec047fb971b500ff5f9362a950d18d3c8af8ab391099c1dab641',
                           '.agents/skills/codebase-wiki/scripts/wiki-write.py': 'e2375b8085f6138b0aaec378732a9dd5635bb16261d833d593e8d93fc8ef3186',
-                          '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': 'd07c242a65f933334d428b394eef9b3c5abbc839ee4449ada41f54c38cf4c67d',
+                          '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': '82b5cade03c5ca99a8e2b67ca14a21dade023a33fded2ad72c41c6df7d7d7516',
                           '.agents/skills/codebase-wiki/vendor/archify-manifest.json': 'a6fb917ed9ea2368dc8b7714a0b1d4767ff533b7fbc9d6437e350466be791980',
                           '.agents/skills/codebase-wiki/vendor/archify/LICENSE': 'b799ab081703e7821ae5096d2c1abdf14bbdc75e8ea1c4045998c36ed6db9706',
                           '.agents/skills/codebase-wiki/vendor/archify/SKILL.md': '93434ad579983f4cff639c2b7230c311e0785cc48a25b66b1498e1802be7de91',
@@ -2574,7 +2606,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                                                                        'upstream_sha256': '33f8c68f41bbb2fe19c4566990f7c30a1d9640e5745d18462e0ec72447616659'},
                                                           '.agents/skills/bmad-walkthrough/step-05-wrapup.md': {'overlay_sha256': 'e74605a7c4c3e23e3735670f0369daafa3a70859ee1aa982f07f070ee451db36',
                                                                                                                 'upstream_sha256': '7278538237eae56d4b56f5f2046c821619ac436b4ae62ddbd9fc6ae5a3ada71a'}}}},
-                'payloadSha256': '4b680e73219de06f502093d14dcc285f56fa39f858594ab0b365688dbec7e97b',
+                'payloadSha256': '948b588bfc45ff1dd9fb6696aa5ea7c32c982cd3590ab0ea12b77f8eacbdfa72',
                 'profileHashes': {'group-instructions.md': 'c90660f0809d9be4c537e74f77d6645c1eb649982edcea05fa563af084c4a259',
                                   'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                                   'profile.md': 'bcb89824ba67fc583b9ac30385b69df2a89c38635f4e209e97082df257281c77'},
@@ -2621,6 +2653,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                           'capabilities': ['adr',
                                                            'archaeology',
                                                            'audit',
+                                                           'ba-verification',
                                                            'business-analysis',
                                                            'commit-draft',
                                                            'functional-exploration',
@@ -2645,8 +2678,12 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                     '.agents/gitlab-workspace-kit/references/workflow-repository.md': '9092cf4299bebf3b380fd9016cf11c3e197c8c28602488f23d81c9c9ab2376cc',
                                                     '.agents/gitlab-workspace-kit/review_launch.py': '4dcf155d0fb819e1a1f26185094980765420dcc1f9b010f87e883972e3f740fa',
                                                     '.agents/gitlab-workspace-kit/run.py': '57613535e95c05a736bbc9e35d2fe7aeef769e0c295fa21ed41f9ab2b02b5f8b',
-                                                    '.agents/gitlab-workspace-kit/runner-capabilities.json': '9293c2726dd2b2a37c93392d6da6bb92f3923252dfac9a3cdac006b0c541995d',
-                                                    '.agents/skills/codebase-wiki/SKILL.md': '2c5155b723eeafe95ebff7df62588ca17b3c194c46aebf7b66896cde3e9f1b2a',
+                                                    '.agents/gitlab-workspace-kit/runner-capabilities.json': '55c0612ca1493ab04a1f60b8f034efe2dd5f292a2e04d9e585037ce7fae9fd0e',
+                                                    '.agents/gitlab-workspace-kit/scripts/ba-verification-windows-amd64.txt': '2c5a54a592f62131dbbc12566752160dbe36bc097780901a6cfc011ee41ab666',
+                                                    '.agents/gitlab-workspace-kit/scripts/ba-verification.py': '561bda7a79b70992fe23768e2c7e26f319ce8fcd9c490fa9ae63621af5d0a22d',
+                                                    '.agents/gitlab-workspace-kit/scripts/ba_verification_engines.py': 'fa1f7d04aa98bf0c590891d864d2ca1f2df0bdb401fde2e47d95067862b16b43',
+                                                    '.agents/gitlab-workspace-kit/scripts/ba_verification_save.py': 'b98fb7bbb44c18967cb8d606382f15d34bf4a7c63c9016672d1793d1a1b792e8',
+                                                    '.agents/skills/codebase-wiki/SKILL.md': '69b56010e5233005911f95589646e4b5f8320426080c2f409403fcb1789a21d5',
                                                     '.agents/skills/codebase-wiki/VERSION': '967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32',
                                                     '.agents/skills/codebase-wiki/agents/openai.yaml': '9271764c5926e0b6bdbdb6dc3c85b993239457af0fd8afb1bf5d4eb5ff69f16f',
                                                     '.agents/skills/codebase-wiki/assets/adr-template.md': '997ef0b94714ec9f4f55eb76c5b8f90f1b8a662e12f6e0d003c1ed8bf7abac76',
@@ -2676,7 +2713,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                     '.agents/skills/codebase-wiki/assets/synthesis-template.md': '45bb257325b139ffe54f2094f13cd364dd5ee96a535434462b5a8d0b199aebbf',
                                                     '.agents/skills/codebase-wiki/assets/system-analysis-template.md': 'd833d3dc752c8cc06a97f090e68a1f29cb70ead6723e76a7a8bb9f2367e70d9b',
                                                     '.agents/skills/codebase-wiki/assets/system-design-template.md': '1df551536536936d95ba8e3bda0970d14461965c6cc9eb794cf4aac453fa34ac',
-                                                    '.agents/skills/codebase-wiki/assets/target-agents-block.md': '114651f7bbea36880b9530cdee8a73e8484928a400b840db0a10175f7d13b206',
+                                                    '.agents/skills/codebase-wiki/assets/target-agents-block.md': '9bbf226b1fda7d9ceea1df2eb06ec79953f8aa9d3e310bf7dd1333634054ed57',
                                                     '.agents/skills/codebase-wiki/assets/wiki-starter/architecture/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                                                     '.agents/skills/codebase-wiki/assets/wiki-starter/decisions/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
                                                     '.agents/skills/codebase-wiki/assets/wiki-starter/dependencies/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
@@ -2694,9 +2731,11 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                     '.agents/skills/codebase-wiki/bin/tgrep-manifest.json': '7e33ba32fd52af6c6ea03f3023d4487d79a7d2823c7e63e3232ca3c0737b6f69',
                                                     '.agents/skills/codebase-wiki/bin/windows-x64/LICENSE.txt': '968a3f0abba37c91bc9d62164072c706d07db794e38b804cf1fa519d90d3547c',
                                                     '.agents/skills/codebase-wiki/bin/windows-x64/tgrep.exe': '9b90e4446e2cbf05e1da086547501e35d7b32f0f6d5f687548cf270b07fbd9d7',
-                                                    '.agents/skills/codebase-wiki/capabilities.json': 'b88e0e0967ffca95dbdfe7beec6731057fc98a0538a0bc239268e9353bd47c71',
+                                                    '.agents/skills/codebase-wiki/capabilities.json': '55ee4349521e6e36d9c6f6e752466895eab3f0948b5c79e0d4f246f7624b410e',
                                                     '.agents/skills/codebase-wiki/references/adr-workflow.md': '24c21d699fc1463c9a285fa5db1fa159a7d89b2b9f3277b52433ffb948a9644d',
                                                     '.agents/skills/codebase-wiki/references/analysis-document-standards.md': '3d3aa3b42cc18a29678dda813306d85450bb182570352ab6adc5af4047c98be8',
+                                                    '.agents/skills/codebase-wiki/references/ba-model.md': 'f69e95642688fcb9237e6043c679aa355a2d9f3b23a5ac22224ae9968be82764',
+                                                    '.agents/skills/codebase-wiki/references/ba-verification-workflow.md': '6b02f521df3dfc416d37e40fe5d3425a8b703d60058c7ccbe371cf617ebba355',
                                                     '.agents/skills/codebase-wiki/references/business-analysis-workflow.md': '79514a0051b33024e14d571e692b12b1fbb787db3cbf854f570f3611245a4d52',
                                                     '.agents/skills/codebase-wiki/references/code-archaeology-workflow.md': 'c511f7c9fe41bcbfb20255c5089f5808f1e524e9e5d0d52a0a5e2caca89e7b22',
                                                     '.agents/skills/codebase-wiki/references/code-audit-workflow.md': '8537f718ed14cfa8e733ec2022d34a9f5c6f54fab3cb0397c10108a47b87cf1e',
@@ -2707,7 +2746,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                     '.agents/skills/codebase-wiki/references/hooks-specification.md': '05a78a612556112b1ac98b4c22c638428ed5ae8323d8cdaed3c090f7de37d15e',
                                                     '.agents/skills/codebase-wiki/references/ingest-workflow.md': 'a8037cf056dbcce983329bb43d8005498c98e63aaa5298df16f7f9b4837a6cfc',
                                                     '.agents/skills/codebase-wiki/references/install-workflow.md': '1f39f79f75ed81231660c1e26dd424f24e9154efdf9af39310e190e7c2a606ad',
-                                                    '.agents/skills/codebase-wiki/references/intent-routing.md': '7c708ad99b678fc5f277c7144eb8039681e0912dc9ab062a6f3c9609f56aeec9',
+                                                    '.agents/skills/codebase-wiki/references/intent-routing.md': '16b77a9f14728a66c75487ab0cdada41d4a647b9e0949d8c7b84c3073cc3e5da',
                                                     '.agents/skills/codebase-wiki/references/lint-checklist.md': '6593186b1c0eace750576e3293f54e46ce2f324ffba1ad005f4859db297d253e',
                                                     '.agents/skills/codebase-wiki/references/log-operations.md': '4df32921aa21afde949026615d619d7122bebdcf55304989467f920d0bc2b990',
                                                     '.agents/skills/codebase-wiki/references/notebooklm-export-workflow.md': '5d950b688554e7302781388ec8a383c1e7ddee732926675401b05663ea862c69',
@@ -2719,7 +2758,8 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                     '.agents/skills/codebase-wiki/references/system-analysis-workflow.md': 'e34d4bba47846b216dfcc3de824f3541316b70e8e608f8248a388370193f51ff',
                                                     '.agents/skills/codebase-wiki/references/system-design-workflow.md': 'f7e4713da8689dc5509b1febe772b26e76613cbcae81e6c4f94d8a059f9843d3',
                                                     '.agents/skills/codebase-wiki/references/visualization-workflow.md': '5e426efbe60bccb0c8d572f8a809e44c887ad4a93b1ea0daff0d979ea64a820b',
-                                                    '.agents/skills/codebase-wiki/scripts/bounded_process.py': '84feef0191e7e378eac207d8504aad69091aa78f2839a3f24fb155258b37dc4f',
+                                                    '.agents/skills/codebase-wiki/scripts/ba_verification.py': '56d9df7b162585a9797593f187bfafbdf092ae2360414d64a14c0f0d63de2e41',
+                                                    '.agents/skills/codebase-wiki/scripts/bounded_process.py': '9fda0fb823a51b237a21280a05b32c915a8c182bf9c875af7d64d94429ec2355',
                                                     '.agents/skills/codebase-wiki/scripts/check-dual-entry-sync.py': 'a2a57b8207e434da32af330f839e6643896ca4481887f1ad1cd7259a39def799',
                                                     '.agents/skills/codebase-wiki/scripts/check-stale.py': 'df5077d287ed3e396be63fa504e50f4d6d15280f4aa35ed06f3ecc2746a93014',
                                                     '.agents/skills/codebase-wiki/scripts/explore-functions.py': '7ead7198cb5ccbdebdfef8ba4b429728e54a94e3201ce751497d827c8d201284',
@@ -2732,23 +2772,24 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                     '.agents/skills/codebase-wiki/scripts/hooks/wiki-write-guard.py': '5c0444c67b05e9ec5425c9e80927b6f056437ef03c4ab7537a840d33ee1602c8',
                                                     '.agents/skills/codebase-wiki/scripts/ingest-coverage.py': 'fee3b1f92ac266581f4bc0407a2d07e47956079ca4a7094481cd2d03b0d72f7e',
                                                     '.agents/skills/codebase-wiki/scripts/ingest_coverage.py': 'fcdb274c443211d146a288a5633b77f5928e292d06d0e0886b7743eef1f878cf',
-                                                    '.agents/skills/codebase-wiki/scripts/install-framework.py': 'dff0feda5adaa7540c436c9b08a07f9d14948cabf37f6394951ec0a10e4ea925',
+                                                    '.agents/skills/codebase-wiki/scripts/install-framework.py': '7eb7ce733bd3a62edce3e1afb1110c0b5b66dfa8266c81930af23d3f4dd6a2b1',
                                                     '.agents/skills/codebase-wiki/scripts/lint-wiki.py': '9da30fa633dced602106d66440b141843cb492d83f5dce9fc5cb16071734f4ba',
                                                     '.agents/skills/codebase-wiki/scripts/notebooklm_exporter.py': '1283fc8a63f13c39e85f4e5e051d063863576046855a5a5d15bd9b87e5424694',
                                                     '.agents/skills/codebase-wiki/scripts/offline-git.py': 'f43a6328e1b218b8d091088708b65977f248ff52cbbf5b2b583c083407ce5157',
                                                     '.agents/skills/codebase-wiki/scripts/offline_git.py': 'f96c33c8c1e94328a8cb9be8478c7a8a781b6a863a690399c07bdf419f56cd49',
-                                                    '.agents/skills/codebase-wiki/scripts/parity-check.py': 'ce4ffd9beec23a3339b052f06af786f8a627481c03e958417b46042a3b834249',
+                                                    '.agents/skills/codebase-wiki/scripts/parity-check.py': '50beb47a26e375c8d12932b8e68b8cb73f4f59e4ca0d3963fa7855944f69b0f6',
                                                     '.agents/skills/codebase-wiki/scripts/project_scanner.py': '47f9551257028b918bb18fc6db98c85e2b54682561a650156f7a50870ad3d350',
-                                                    '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '77ced6490ed3a396ede128e82afbc867118d38ff962d36923bf3e61c4ee6e11b',
+                                                    '.agents/skills/codebase-wiki/scripts/rebuild-index.py': '096d60408476cd8241f478fdee615bf7be5e924a4956b1de15b6ac4ff9b55faa',
                                                     '.agents/skills/codebase-wiki/scripts/scan-project.py': 'd293f69509e0a0c85a89d642b9ca568f5e19d9fbb354068a3716c3a4f3db5a8f',
                                                     '.agents/skills/codebase-wiki/scripts/tgrep-search.py': '53b2e09b18cda940301dcdbd82b68f127939113861ef76a58903af7e75e10dd4',
                                                     '.agents/skills/codebase-wiki/scripts/validate-code-audit.py': '73623260a02163a52705bc93a3c6f69d9eb442eaa24824f56bdf2068abf4968f',
                                                     '.agents/skills/codebase-wiki/scripts/validate-frontmatter.py': '187ec3f53e5c74e2ccfb7b553f41be42d2c5ad9929114107b5309584355ebf27',
                                                     '.agents/skills/codebase-wiki/scripts/validate-log.py': 'cfd751e857d93a5bb91d8f9f058ce02069fb035f9e752142989e25001ff25fe1',
+                                                    '.agents/skills/codebase-wiki/scripts/verify-ba.py': '6210326e0372a39374671cfdff6fdaeba78472b625edda6c2a117fa3c129da66',
                                                     '.agents/skills/codebase-wiki/scripts/wiki-stats.py': '33453aadb08390378961dbe1b96368dcd9bf9caab7cc0ddbce38e5ecec820494',
                                                     '.agents/skills/codebase-wiki/scripts/wiki-visualize.py': '99d51e70dea5ec047fb971b500ff5f9362a950d18d3c8af8ab391099c1dab641',
                                                     '.agents/skills/codebase-wiki/scripts/wiki-write.py': 'e2375b8085f6138b0aaec378732a9dd5635bb16261d833d593e8d93fc8ef3186',
-                                                    '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': 'd07c242a65f933334d428b394eef9b3c5abbc839ee4449ada41f54c38cf4c67d',
+                                                    '.agents/skills/codebase-wiki/scripts/wiki_transaction.py': '82b5cade03c5ca99a8e2b67ca14a21dade023a33fded2ad72c41c6df7d7d7516',
                                                     '.agents/skills/codebase-wiki/vendor/archify-manifest.json': 'a6fb917ed9ea2368dc8b7714a0b1d4767ff533b7fbc9d6437e350466be791980',
                                                     '.agents/skills/codebase-wiki/vendor/archify/LICENSE': 'b799ab081703e7821ae5096d2c1abdf14bbdc75e8ea1c4045998c36ed6db9706',
                                                     '.agents/skills/codebase-wiki/vendor/archify/SKILL.md': '93434ad579983f4cff639c2b7230c311e0785cc48a25b66b1498e1802be7de91',
@@ -3059,7 +3100,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '746675b8ff159e751b1f5bc209ae
                                                                                                                                                                  'upstream_sha256': 'b921fb7fbd826b487d6560324a75c933e26df24970bf5f992809b41c18c9b14f'},
                                                                                             '.agents/skills/codebase-wiki/vendor/archify/renderers/shared/atomic-output.mjs': {'overlay_sha256': '3e0031540454442120046a54c53c39e56feb231264fa2a3ad25ac53523d4e58a',
                                                                                                                                                                                'upstream_sha256': 'f804d66d1801ac2dadc9d0a4c334645cfbb7a8cd1a7de112ddfb952c056a580b'}}}},
-                                          'payloadSha256': '9962460bf075e6229cf04a3c84f1928845153ee26ec199fe99da8c051626a766',
+                                          'payloadSha256': 'df4fea7007c24740e88ebeb41e64e67ca6953f69bef77535da0d19d60b46ad25',
                                           'profileHashes': {'group-instructions.md': 'c90660f0809d9be4c537e74f77d6645c1eb649982edcea05fa563af084c4a259',
                                                             'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                                                             'profile.md': 'bcb89824ba67fc583b9ac30385b69df2a89c38635f4e209e97082df257281c77'},
@@ -3093,9 +3134,9 @@ UPSTREAM = {'bmad-method': {'asset': 'bmad-method-6.12.4-codex.zip',
                  'version': '6.12.4'},
  'codebase-wiki': {'asset': 'codebase-llm-wiki-codex.zip',
                    'repository': 'code-base-llm-wiki',
-                   'root': 'codebase-llm-wiki-codex-0.7.5',
-                   'sha256': 'bf5c410f042566de48d8a3f259698b499ece278cab79eb78c336c59ed89d42d5',
-                   'version': '0.7.5'},
+                   'root': 'codebase-llm-wiki-codex-0.8.0',
+                   'sha256': 'f0a86a644e57e7d4ad9b4393870f3b839df31812a75d4c07a3f92d1d2177b220',
+                   'version': '0.8.0'},
  'commit-reviewer': {'asset': 'commit-reviewer-0.1.0.zip',
                      'repository': 'CommitReviewer',
                      'root': '',
@@ -3118,7 +3159,7 @@ PROFILE_HASHES = {'group-instructions.md': '7de1c4efa40723fe5014593c766e141ee45e
  'profile.md': '023408cc00cc86350ff0ba3dfc29423074e2d4b9d0bb53d2d6da11bd4e48f0ef'}
 SOURCE_SUMMARY = ['ReleaseReviewer minimum version 0.12.0 with payload SHA-256 '
  'acac0480656af616d03ec07d691c09140ba097e684176c8e27c343403f29a9a3.',
- 'Native Codebase LLM Wiki 0.7.5 adds evidence-bound Archify visualizations. Node.js 18+ and a local browser '
+ 'Native Codebase LLM Wiki 0.8.0 adds evidence-bound Archify visualizations. Node.js 18+ and a local browser '
  'are required to publish diagrams; installation remains offline. The Group overlay applies shared-Wiki and '
  'Repo/path evidence rules.',
  'Native MergeReviewer 0.26.1 accepts one Repo and explicit base/head branches. Its own '
@@ -3142,8 +3183,8 @@ SOURCE_SUMMARY = ['ReleaseReviewer minimum version 0.12.0 with payload SHA-256 '
 AGENT_BLOCK_SHA256 = '746675b8ff159e751b1f5bc209ae19740602c87002fe0434fe46f906940f7c4b'
 OVERLAY_HASHES = {'archify-no-hardlink': '1e81c11e00430fb434298d0ba1a2abf59a079df4a55bd8c8ba91ec71776734a0',
  'bmad-runner': '5c21692f0f67bf8691bb0cae64ecda2357b5b07eeb804036b4a3409ebeea296a',
- 'codebase-wiki': '44591d6e9482dec27d58ba637c7b1dbd0b7f74653675b13b7d6328c0b18003cd'}
-CURRENT_PAYLOAD_SHA256 = 'f84b3005bae5e091dc1ab749a34a96608f0010063bbc670c32a6695e65db3595'
+ 'codebase-wiki': '9f61af8cf9152989485ba0f7bdb5f1b702e551a379e9814b825d21a762820533'}
+CURRENT_PAYLOAD_SHA256 = 'ff3d16ef76f4837cac4f4882d2058061da61ad012a2c2046f6a2329ddda41293'
 CURRENT_SKILL_FILES = {'.agents/skills/bmad-advanced-elicitation/SKILL.md': '641e04009ef207c8b2f8f2a5d27fc989fd31df2808501f85ed221cd42956d7d7',
  '.agents/skills/bmad-advanced-elicitation/assets/methods.csv': 'c5647754013ce04b5f225c6083bf49d4418f5fbd3b5ebc818e6323ddbffb863f',
  '.agents/skills/bmad-advanced-elicitation/customize.toml': '480798b227f1316850e5f4bae41d01bda6b7ac83f9f904d0ce3f43ee6cd9b11e',
@@ -90615,7 +90656,7 @@ def bmad_files(raw: dict[str, Any] | None) -> dict[str, str]:
 
 
 
-WIKI_INSTALLED_VERSION_SHA256 = '966f2f8695b5c07de3f37c682b1409da1ac84b5c7ce04a27068bb4c017ac0cb8'
+WIKI_INSTALLED_VERSION_SHA256 = 'a66780da23103beaf12432b418508966b31a2a3a787f9468a5b6cdaa8667c1ef'
 
 
 def external_bmad_path(value: str) -> bool:
@@ -91176,6 +91217,94 @@ def _remove_owned(path: Path) -> None:
         path.unlink()
 
 
+BA_PENDING_SCHEMA = "gitlab-workspace-kit-transaction/v2"
+BA_RUNTIME = ".gitlab-workspace/runtime/ba-verification"
+BA_ASSETS = (
+    ".agents/gitlab-workspace-kit/scripts/ba-verification.py",
+    ".agents/gitlab-workspace-kit/scripts/ba_verification_engines.py",
+    ".agents/gitlab-workspace-kit/scripts/ba-verification-windows-amd64.txt",
+    ".agents/skills/codebase-wiki/scripts/bounded_process.py",
+)
+
+
+def _ba_tools(assets: Path, hashes: dict[str, str], read):
+    for relative in BA_ASSETS:
+        data = read(relative)
+        if digest(data) != hashes.get(relative):
+            fail(f"BA 安裝資產摘要不符：{relative}")
+        (assets / PurePosixPath(relative).name).write_bytes(data)
+    return (runpy.run_path(str(assets / "ba-verification.py")),
+            runpy.run_path(str(assets / "bounded_process.py"))["run_bounded"])
+
+
+def _ba_owner(root: Path, stage: Path) -> dict[str, str]:
+    return {"package": PACKAGE, "group_root": str(root), "transaction": stage.name}
+
+
+def _pending_ba_environment(root: Path, stage: Path, journal: dict[str, Any]) -> Path | None:
+    if journal["schema"] != BA_PENDING_SCHEMA or "baEnvironment" not in journal:
+        return None
+    if journal["baEnvironment"] != stage.name or not re.fullmatch(r"kit-[0-9a-f]{32}", stage.name):
+        fail("BA 交易的環境歸屬無效，已保留檔案。")
+    environment = assert_safe(root, f"{BA_RUNTIME}/.venv/{stage.name}", allow_missing=True)
+    if not environment.exists():
+        return None
+    owner = assert_safe(environment, ".workflow-kit-owner.json")
+    if json.loads(read_regular(owner, 8192)) != _ba_owner(root, stage):
+        fail("BA 環境歸屬不符，已保留檔案。")
+    return environment
+
+
+def _clean_pending_ba_environment(stage: Path, environment: Path | None, journal: dict[str, Any]) -> None:
+    if journal["schema"] != BA_PENDING_SCHEMA or "baEnvironment" not in journal:
+        return
+    detached = stage_path(assert_safe(stage, "ba-recovery", allow_missing=True))
+    if environment is not None:
+        if detached.exists():
+            fail("BA 回復暫存位置已存在，已保留檔案。")
+        os.rename(stage_path(environment), detached)
+    # After detaching, a retry relies on the transaction, even after the stamp is gone.
+    _remove_owned(detached)
+
+
+def _prepare_ba_install(root: Path, stage: Path, journal_path: Path, payload: dict[str, bytes],
+                        hashes: dict[str, str], previous: dict[str, Any] | None, authorization: bytes):
+    runtime = assert_safe(root, BA_RUNTIME, allow_missing=True)
+    with tempfile.TemporaryDirectory(prefix="ba-", dir=stage) as directory:
+        assets = Path(directory).resolve()
+        helper, run = _ba_tools(assets, hashes, payload.__getitem__)
+        helper["check_platform"]()
+        prior = (previous or {}).get("baRuntime")
+        if prior is not None:
+            try:
+                health = helper["check_environment"](assets, runtime, assets, run, lambda: False, authorization, prior)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass
+            else:
+                return prior, health
+        journal = {"schema": BA_PENDING_SCHEMA, "group_root": str(root), "id": stage.name,
+                   "phase": "provisioning-ba", "baEnvironment": stage.name}
+        environment = assert_safe(root, f"{BA_RUNTIME}/.venv/{stage.name}", allow_missing=True)
+        if environment.exists():
+            fail("BA 環境位置已存在，已保留檔案。")
+        _atomic_json(journal_path, journal)
+        _mkdir_safe(root, f"{BA_RUNTIME}/.venv")
+        seed = stage / "ba-environment"
+        seed.mkdir()
+        _atomic_json(seed / ".workflow-kit-owner.json", _ba_owner(root, stage))
+        os.rename(seed, assert_safe(root, f"{BA_RUNTIME}/.venv/{stage.name}", allow_missing=True))
+        return helper["build_environment"](assets, runtime, environment, run, lambda: False, authorization)
+
+
+def _restore_pending(root: Path, stage: Path, journal: dict[str, Any]) -> None:
+    if journal["schema"] == BA_PENDING_SCHEMA and journal.get("phase") == "provisioning-ba":
+        _clean_pending_ba_environment(stage, _pending_ba_environment(root, stage, journal), journal)
+        shutil.rmtree(stage)
+        return
+    validate_pending_recovery(root, stage, journal)
+    _recover_transaction(root, stage, journal)
+
+
 def _restore_agent_block(root: Path, record: dict[str, Any]) -> None:
     target = assert_safe(root, "AGENTS.md", allow_missing=True)
     if not target.exists():
@@ -91205,6 +91334,7 @@ def _restore_agent_block(root: Path, record: dict[str, Any]) -> None:
 
 
 def _recover_transaction(root: Path, stage: Path, journal: dict[str, Any]) -> None:
+    environment = _pending_ba_environment(root, stage, journal)
     operations = journal.get("operations")
     if not isinstance(operations, list):
         fail("待回復套件交易紀錄無效；暫存檔已保留。")
@@ -91249,6 +91379,7 @@ def _recover_transaction(root: Path, stage: Path, journal: dict[str, Any]) -> No
                 _remove_owned(target)
         elif target.exists() and operation.get("kind") == "path":
             continue
+    _clean_pending_ba_environment(stage, environment, journal)
     shutil.rmtree(stage, ignore_errors=False)
 
 
@@ -91376,14 +91507,16 @@ def _recover_incomplete_locked(root: Path) -> None:
             journal = json.loads(read_regular(journal_path).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             fail("找到無法讀取的套件回復紀錄；暫存檔已保留供檢查。")
-        if (journal.get("schema") != "gitlab-workspace-kit-transaction/v1" or journal.get("group_root") != str(root)
+        if (journal.get("schema") not in ("gitlab-workspace-kit-transaction/v1", BA_PENDING_SCHEMA)
+                or journal.get("group_root") != str(root)
                 or journal.get("id") != stage.name):
             fail("套件回復紀錄的 Group 身分不符；暫存檔已保留。")
         if journal.get("phase") == "committed":
+            if journal["schema"] == BA_PENDING_SCHEMA:
+                fail("BA 交易提交紀錄契約無效。")
             continue  # Completed transactions retain their verified before-images for explicit rollback.
         else:
-            validate_pending_recovery(root, stage, journal)
-            _recover_transaction(root, stage, journal)
+            _restore_pending(root, stage, journal)
 
 
 def digest_payload_tree(path: Path) -> dict[str, str]:
@@ -91549,8 +91682,11 @@ def bmad_warnings(mode: str) -> list[str]:
 
 
 def install(archive: Path, archive_format: str, group_root: Path, expected_version: str, source: str,
-           entry_root: str, archive_sha256: str, *, dry_run: bool = False, profile: str = "group") -> dict[str, Any]:
+           entry_root: str, archive_sha256: str, *, dry_run: bool = False, profile: str = "group",
+           ba_authorization: bytes | None = None) -> dict[str, Any]:
     root = checked_root(group_root)
+    if ba_authorization is not None and (len(ba_authorization) != 32 or dry_run):
+        fail("BA 環境準備需要工作台授權及正式安裝。")
     if profile not in ("group", "repository"):
         fail("Unknown workflow profile.")
     if profile == "repository":
@@ -91620,17 +91756,28 @@ def install(archive: Path, archive_format: str, group_root: Path, expected_versi
                         "overlays": profile_metadata["overlays"], "skills": profile_metadata["skills"],
                         "capabilities": profile_metadata["capabilities"], "upstream": installed_upstream}
             gitignore, gitignore_hash, gitignore_original = kit_gitignore(root, manifest["skills"], manifest["files"])
+            ba_runtime, ba_result = None, {}
+            if ba_authorization is not None:
+                if "ba-verification" not in manifest["capabilities"]:
+                    fail("選定的 WorkflowKit 套件缺少 BA 驗證能力。")
+                try:
+                    ba_runtime, health = _prepare_ba_install(root, stage, journal_path, payload, manifest["files"],
+                                                             old_manifest, ba_authorization)
+                except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+                    fail(f"BA Python 環境準備失敗：{error}")
+                ba_result = {"baRuntime": health}
             if (old_manifest and old_manifest.get("profile", "group") == profile and
                     old_manifest.get("version") == expected_version and old_manifest.get("payloadSha256") == manifest["payloadSha256"] and
                     old_manifest.get("bmadMode") == bmad_mode and
                     old_manifest.get("gitignoreBlockSha256") == gitignore_hash and gitignore == gitignore_original and
-                    old_manifest.get("source") == source and old_manifest.get("archiveSha256") == archive_sha256):
+                    old_manifest.get("source") == source and old_manifest.get("archiveSha256") == archive_sha256
+                    and (ba_runtime is None or old_manifest.get("baRuntime") == ba_runtime)):
                 shutil.rmtree(stage)
                 return {"ok": True, "package": PACKAGE, "version": expected_version, "status": "unchanged",
                         "profile": profile, "source": source, "applied": False, "changed_paths": [], "skills": len(manifest["skills"]),
                         "bmadMode": bmad_mode, "warnings": bmad_warnings(bmad_mode),
                         "upstreamVersions": {name: value["version"] for name, value in manifest["upstream"].items()},
-                        "capabilities": profile_metadata["capabilities"]}
+                        "capabilities": profile_metadata["capabilities"], **ba_result}
             framework_prefix = f"{ROOT}/framework/"
             framework = {name[len(framework_prefix):]: content for name, content in entries.items() if name.startswith(framework_prefix)}
             _copy_extracted_payload(framework, stage / ROOT / "framework")
@@ -91709,6 +91856,8 @@ def install(archive: Path, archive_format: str, group_root: Path, expected_versi
                 "gitignoreBlockSha256": gitignore_hash,
                 "wikiInstallStateSha256": native_state_sha,
             }
+            if ba_runtime is not None:
+                expected_installed["baRuntime"] = ba_runtime
             manifest_target = candidate_payload / "tool-manifest.json"
             _atomic_json(manifest_target, expected_installed)
             operations = build_operations(root, stage, candidate_payload, old_manifest, expected_installed,
@@ -91723,31 +91872,39 @@ def install(archive: Path, archive_format: str, group_root: Path, expected_versi
                         "upstreamVersions": {name: value["version"] for name, value in manifest["upstream"].items()},
                         "capabilities": profile_metadata["capabilities"],
                         "changed_paths": changed, "skills": len(manifest["skills"])}
-            journal = {"schema": "gitlab-workspace-kit-transaction/v1", "group_root": str(root),
+            journal = {"schema": BA_PENDING_SCHEMA if ba_runtime is not None else "gitlab-workspace-kit-transaction/v1",
+                       "group_root": str(root),
                        "id": stage.name, "payloadSha256": manifest["payloadSha256"],
                        "previous_manifest": old_manifest, "installed_manifest": expected_installed,
                        "phase": "prepared", "operations": operations}
+            if ba_runtime is not None and not health["reused"]:
+                journal["baEnvironment"] = stage.name
             _atomic_json(journal_path, journal)
             _apply_operations(root, stage, operations, journal_path, journal)
             journal["phase"] = "committed"
+            journal["schema"] = "gitlab-workspace-kit-transaction/v1"
+            journal.pop("baEnvironment", None)
             _atomic_json(journal_path, journal)
-            for child in stage.iterdir():
-                if child.name not in ("backups", "transaction.json", "owner.json", ".gitignore"):
-                    _remove_owned(child)
+            warnings = bmad_warnings(bmad_mode)
+            try:
+                for child in stage.iterdir():
+                    if child.name not in ("backups", "transaction.json", "owner.json", ".gitignore"):
+                        _remove_owned(child)
+            except (KitError, OSError):
+                warnings.append("WorkflowKit 已提交，安裝暫存清理待重試。")
             return {"ok": True, "package": PACKAGE, "version": expected_version, "source": source, "profile": profile,
-                    "bmadMode": bmad_mode, "warnings": bmad_warnings(bmad_mode),
+                    "bmadMode": bmad_mode, "warnings": warnings,
                     "upstreamVersions": {name: value["version"] for name, value in manifest["upstream"].items()},
                     "capabilities": profile_metadata["capabilities"],
                     "skills": len(manifest["skills"]), "wiki": "preserved" if has_wiki else "seeded",
                     "status": "installed", "applied": True, "changed_paths": changed,
-                    "transaction": ".gitlab-workspace/tool-installs/" + stage.name + "/transaction.json"}
+                    "transaction": ".gitlab-workspace/tool-installs/" + stage.name + "/transaction.json", **ba_result}
         except Exception:
             if journal_path.is_file():
                 try:
                     journal = json.loads(journal_path.read_text(encoding="utf-8"))
                     if journal.get("phase") != "committed":
-                        validate_pending_recovery(root, stage, journal)
-                        _recover_transaction(root, stage, journal)
+                        _restore_pending(root, stage, journal)
                 except Exception as rollback_error:
                     fail(f"套件安裝已停止；回復遇到問題，請保留並檢查 {stage}：{rollback_error}")
             elif stage.exists():
@@ -92014,6 +92171,32 @@ def inspect_status(root_value: Path, expected_version: str) -> dict[str, Any]:
         return {"ok": True, "status": "error", "statusContract": 1, "integrity": "unverified", "message": str(error) or "組合包安裝記錄無法驗證。"}
 
 
+def verify_ba_install(root_value: Path, version: str, profile: str, source: str,
+                      archive_sha256: str, authorization: bytes) -> dict[str, Any]:
+    """Resolve an interrupted response from the exact ready installation on disk."""
+    root = checked_root(root_value)
+    status = inspect_status(root, version)
+    marker_path = assert_safe(root, MARKER)
+    raw = read_regular(marker_path, FILE_LIMIT)
+    if (status.get("integrity") != "verified" or status.get("status") != "installed"
+            or status.get("installedManifestSha256") != digest(raw)):
+        fail("目前 WorkflowKit 安裝尚未通過完整性驗證。")
+    marker = json.loads(raw)
+    if (marker.get("version"), marker.get("profile"), marker.get("source"), marker.get("archiveSha256")) != (
+            version, profile, source, archive_sha256):
+        fail("目前安裝紀錄與所選的 WorkflowKit 套件不符。")
+    with tempfile.TemporaryDirectory(prefix="workflow-kit-ba-status-") as directory:
+        assets = Path(directory).resolve()
+        helper, run = _ba_tools(assets, marker["files"], lambda name: read_regular(assert_safe(root, name), FILE_LIMIT))
+        runtime = assert_safe(root, BA_RUNTIME)
+        health = helper["check_environment"](assets, runtime, assets, run, lambda: False, authorization,
+                                              marker.get("baRuntime"))
+    if inspect_status(root, version) != status:
+        fail("WorkflowKit 安裝在核對期間變更。")
+    return {"ok": True, "package": PACKAGE, "version": version, "profile": profile, "source": source,
+            "status": "unchanged", "baRuntime": health}
+
+
 def run() -> int:
     parser = argparse.ArgumentParser(description="Verify and atomically install the GitLab Workspace workflow kit.")
     subcommands = parser.add_subparsers(dest="action", required=True)
@@ -92034,11 +92217,24 @@ def run() -> int:
     install_parser.add_argument("--archive-sha256", required=True)
     install_parser.add_argument("--profile", choices=("group", "repository"), default="group")
     install_parser.add_argument("--dry-run", action="store_true", help="Validate and preview in system temp without changing the Group.")
+    install_parser.add_argument("--prepare-ba-runtime", action="store_true", help="Provision the workbench BA environment before committing.")
+    ba_status_parser = subcommands.add_parser("verify-ba-install")
+    ba_status_parser.add_argument("group_root", type=Path)
+    ba_status_parser.add_argument("version")
+    ba_status_parser.add_argument("source", choices=("gitea", "github", "bundled"))
+    ba_status_parser.add_argument("--archive-sha256", required=True)
+    ba_status_parser.add_argument("--profile", choices=("group", "repository"), required=True)
     rollback_parser = subcommands.add_parser("rollback")
     rollback_parser.add_argument("group_root", type=Path)
     rollback_parser.add_argument("journal", type=Path)
     args = parser.parse_args()
     try:
+        key = os.environ.pop("GITLAB_WORKSPACE_BA_AUTH", "")
+        authorization = None
+        if args.action == "verify-ba-install" or getattr(args, "prepare_ba_runtime", False):
+            if not re.fullmatch(r"[0-9a-f]{64}", key):
+                fail("BA 環境準備需要有效的工作台授權。")
+            authorization = bytes.fromhex(key)
         if args.action == "inspect":
             manifest, payload = import_package(args.archive, args.format, args.expected_version)
             print(json.dumps({"ok": True, "package": PACKAGE, "version": manifest["version"],
@@ -92053,11 +92249,17 @@ def run() -> int:
         if args.action == "rollback":
             print(json.dumps(rollback(args.group_root, args.journal), ensure_ascii=False))
             return 0
+        if args.action == "verify-ba-install":
+            result = verify_ba_install(args.group_root, args.version, args.profile, args.source,
+                                       args.archive_sha256, authorization)
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         result = install(args.archive, args.format, args.group_root, args.version, args.source,
-                         args.entry_root, args.archive_sha256, dry_run=args.dry_run, profile=args.profile)
+                         args.entry_root, args.archive_sha256, dry_run=args.dry_run, profile=args.profile,
+                         ba_authorization=authorization)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (KitError, OSError, ValueError, EOFError, subprocess.SubprocessError, tarfile.TarError,
+    except (KitError, KeyError, OSError, ValueError, EOFError, subprocess.SubprocessError, tarfile.TarError,
             lzma.LZMAError, zipfile.BadZipFile, RuntimeError) as error:
         print(json.dumps({"ok": False, "error": str(error) or "組合包安裝已安全停止。"}, ensure_ascii=False), file=sys.stderr)
         return 1

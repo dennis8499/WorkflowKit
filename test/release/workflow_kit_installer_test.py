@@ -298,7 +298,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                     wiki_capabilities = json.loads(
                         (target / ".agents/skills/codebase-wiki/capabilities.json").read_text(encoding="utf-8")
                     )
-                    self.assertEqual(7, wiki_capabilities["contract_version"])
+                    self.assertEqual(8, wiki_capabilities["contract_version"])
                     tgrep_manifest = json.loads(
                         (target / ".agents/skills/codebase-wiki/bin/tgrep-manifest.json").read_text(encoding="utf-8")
                     )

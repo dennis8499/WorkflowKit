@@ -29,10 +29,10 @@ KIT_SKILLS = ("output-style", "wk-goal", "wk-plan", "wk-build", "wk-verify", "wk
 PINNED_SOURCES = ({'id': 'codebase-wiki',
   'repository': 'code-base-llm-wiki',
   'asset': 'codebase-llm-wiki-codex.zip',
-  'filename': 'codebase-llm-wiki-codex-0.7.5.zip',
-  'version': '0.7.5',
-  'sha256': 'bf5c410f042566de48d8a3f259698b499ece278cab79eb78c336c59ed89d42d5',
-  'root': 'codebase-llm-wiki-codex-0.7.5'},
+  'filename': 'codebase-llm-wiki-codex-0.8.0.zip',
+  'version': '0.8.0',
+  'sha256': 'f0a86a644e57e7d4ad9b4393870f3b839df31812a75d4c07a3f92d1d2177b220',
+  'root': 'codebase-llm-wiki-codex-0.8.0'},
  {'id': 'merge-reviewer',
   'repository': 'MergeReviewer',
   'asset': 'merge-reviewer-0.26.1.zip',
@@ -470,7 +470,7 @@ def build() -> dict[str, object]:
     manifest["payloadSha256"] = digest(json.dumps(
         manifest["files"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8"))
-    capabilities = sorted(["functional-exploration", "ingest", "query", "lint", "audit", "adr", "synthesis",
+    capabilities = sorted(["ba-verification", "functional-exploration", "ingest", "query", "lint", "audit", "adr", "synthesis",
                            "business-analysis", "system-analysis", "system-design", "notebooklm-export", "archaeology",
                            "merge-repo", "release-review", "commit-draft", "mr-precheck", "bmad-workflow", "bmad-entrypoints", "visualize"])
     native_hashes = {name: digest(data) for name, data in sorted(native_payload.items())}
@@ -571,7 +571,7 @@ def build() -> dict[str, object]:
         atomic_write(DIST / installer_name, installer_bytes)
         release = {
             'schema': 'workflowkit-release/v1', 'package': PACKAGE_ID,
-            'version': KIT_VERSION, 'workspaceContract': 2, 'installerApi': 1, 'statusApi': 1,
+            'version': KIT_VERSION, 'workspaceContract': 2, 'installerApi': 2, 'statusApi': 1,
             'minimumExtensionVersion': '0.49.0',
             'profiles': ['group', 'repository'], 'skills': skill_names,
             'assets': {
