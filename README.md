@@ -1,6 +1,6 @@
 # WorkflowKit
 
-WorkflowKit 是可離線建置的 Codex 工作流程套件，支援獨立 Git Repository 與含直接子 Repo 的 Group。1.13.0 本機候選包包含 Codebase LLM Wiki 0.8.0、MergeReviewer 0.26.1、ReleaseReviewer 0.12.9、Output Style，以及 BMAD Method v6.12.4 Core+BMM 的 29 個 Codex Skills 和五個輕量 BMAD 入口。
+WorkflowKit 是可離線建置的 Codex 工作流程套件，支援獨立 Git Repository 與含直接子 Repo 的 Group。1.13.0 套件包含 Codebase LLM Wiki 0.8.0、MergeReviewer 0.26.1、ReleaseReviewer 0.12.9、Output Style，以及 BMAD Method v6.12.4 Core+BMM 的 29 個 Codex Skills 和五個輕量 BMAD 入口。
 
 1.12.8 支援從 1.12.4 與已驗證的 1.12.5 至 1.12.8 本機候選包升級及交易回復。ReleaseReviewer 回收暫存 refs 時會核對該次工作的 Git runtime、Repo 與原 SHA。詳見 [1.12.8 發行說明](docs/releases/v1.12.8.md)。
 
