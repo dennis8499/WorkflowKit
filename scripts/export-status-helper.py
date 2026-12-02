@@ -2,6 +2,7 @@
 import argparse
 import ast
 import json
+from itertools import accumulate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 def render_with_support(installer: Path) -> tuple[str, dict]:
     source = installer.read_text(encoding='utf-8')
     tree = ast.parse(source)
+    source_bytes = source.encode('utf-8')
+    line_starts = list(accumulate(map(len, source_bytes.splitlines(keepends=True)), initial=0))
+
+    def source_segment(node: ast.stmt) -> str:
+        # AST columns are measured in UTF-8 bytes.
+        start = line_starts[node.lineno - 1] + node.col_offset
+        end = line_starts[node.end_lineno - 1] + node.end_col_offset
+        return source_bytes[start:end].decode('utf-8')
+
     definitions = {}
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
@@ -30,7 +40,7 @@ def render_with_support(installer: Path) -> tuple[str, dict]:
                 pending.append(child.id)
     selected = {id(definitions[name]) for name in names if name in definitions}
     body = ['"""Generated from the verified WorkflowKit installer; status CLI only."""']
-    body.extend(ast.get_source_segment(source, node) for node in tree.body
+    body.extend(source_segment(node) for node in tree.body
                 if isinstance(node, (ast.Import, ast.ImportFrom)) or id(node) in selected)
     body.append('''def inspect_cached_status(root_value, expected_version, installer, size, sha256):
     try:
