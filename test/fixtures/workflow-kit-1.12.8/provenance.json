@@ -1,0 +1,9 @@
+{
+  "archiveSha256": "f7da60ad16579cc1065b0bc58303204dc221f8abcd43466a1405607437d286d6",
+  "profiles": [
+    "group",
+    "repository"
+  ],
+  "sourceSha": "2cd8d21d4f0a23d47e0a80a7be6b00f8820b6297",
+  "version": "1.12.8"
+}
