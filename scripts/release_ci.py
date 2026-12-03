@@ -37,6 +37,8 @@ SPECS = {
                   "windows-py3.11-stable": ["Windows", "3.11"], "windows-py3.14-stable": ["Windows", "3.14"]}},
     "MergeReviewer": {"workflow": "ci.yml", "version": "skills/merge-reviewer/VERSION", "canonical": "windows-py3.14",
         "cells": {f"windows-py{py}": ["Windows", py] for py in ("3.10", "3.14")}},
+    "CommitReviewer": {"workflow": "ci.yml", "version": "skills/commit-reviewer/VERSION", "canonical": "windows-py3.14",
+        "cells": {f"windows-py{py}": ["Windows", py] for py in ("3.10", "3.14")}},
     "ReleaseReviewer": {"workflow": "ci.yml", "version": "skills/release-reviewer/VERSION", "canonical": "windows-py3.14",
         "cells": {f"windows-py{py}": ["Windows", py] for py in ("3.10", "3.14")}},
     "code-base-llm-wiki": {"workflow": "release.yml", "version": "VERSION", "canonical": "windows-py3.14",
@@ -155,6 +157,7 @@ def asset_names(repository, version):
         "GitlabWorkSpace": [f"gitlab-workspace-{version}.vsix", "SHA256SUMS"],
         "WorkflowKit": [f"gitlab-workspace-kit-{version}.zip", f"workflowkit-installer-{version}.py", "release.json", "SHA256SUMS"],
         "MergeReviewer": [f"merge-reviewer-{version}.zip"],
+        "CommitReviewer": [f"commit-reviewer-{version}.zip", f"commit-reviewer-{version}.zip.sha256"],
         "ReleaseReviewer": [f"release-reviewer-{version}.zip", f"release-reviewer-{version}.zip.sha256"],
         "code-base-llm-wiki": ["codebase-llm-wiki-codex.zip", "codebase-llm-wiki-copilot.zip", "update-manifest.json", "SHA256SUMS"],
     }[name]

@@ -150,6 +150,14 @@ class ProofTests(unittest.TestCase):
             with self.assertRaises(ci.ProofError):
                 ci.validate_checksums(files)
 
+    def test_commit_reviewer_requires_both_windows_jobs_and_the_published_checksum(self):
+        repository = "owner/CommitReviewer"
+        _, spec = ci.config(repository)
+        self.assertEqual({"windows-py3.10", "windows-py3.14"}, set(spec["cells"]))
+        self.assertEqual("windows-py3.14", spec["canonical"])
+        self.assertEqual(["commit-reviewer-1.2.3.zip", "commit-reviewer-1.2.3.zip.sha256"],
+                         ci.asset_names(repository, "1.2.3"))
+
     def test_attempt_jobs_are_loaded_from_explicit_attempt_endpoints(self):
         api = mock.Mock()
         api.request.return_value = dict(self.run, run_attempt=2)
