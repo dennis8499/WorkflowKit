@@ -9,8 +9,7 @@ workspace boundary.
 ## Development
 
 Choose the development workflow requested by the user. The kit bundles BMAD Method
-Core+BMM for Codex. Use `$bmad-help` to choose a workflow, then invoke the selected
-BMAD Skill; use `$bmad-build` for implementation work when the user selects BMAD.
+Core+BMM for Codex. Use the selected `wk-*` entry. Start clear implementation work with `$wk-build` and use `$bmad-help` when the next stage is unclear.
 The `_bmad/` runtime is installed at this repository root. Configuration defaults use
 the root folder name, Traditional Chinese for communication and documents, `wiki/`
 for project knowledge, and `_bmad-output/` for planning and implementation artifacts.
@@ -51,7 +50,7 @@ temporary directory such as `--context-dir`, place it under the runner's
 ## Knowledge
 
 Use `$codebase-wiki` for Wiki maintenance, queries, functional exploration,
-static code audit, ADR, Synthesis, BA/SA/SD, NotebookLM export and archaeology.
+static code audit, verification of supplied requirements, ADR, Synthesis, BA/SA/SD, NotebookLM export and archaeology.
 Normal queries are Wiki-first; source-first branches follow the Skill's router.
 A selected concrete Query follow-up carries its one confirmation through the
 bounded update/save and checks. Full Ingest uses the scanner inventory and
@@ -96,11 +95,10 @@ User Wiki, work records, locks, reports, exports and unrelated Skills remain.
 A retained transaction supports explicit rollback, including removed files.
 Interrupted transactions recover before subsequent install/status operations.
 
+## Commit and MR readiness
+
+Use `$commit-reviewer` for staged Commit drafts or MR readiness on one Repo. Follow its snapshot, evidence and developer confirmation rules. `report` exit 3 delivers findings or pending checks. The developer performs Stage, Commit, Rebase, Push and MR creation.
+
 ## Output
 
-For human-readable output, use the installed `$output-style` at
-`.agents/skills/output-style/SKILL.md` before the selected workflow's fallback.
-Preserve required artifact structure, evidence and completion gates. If absent,
-keep the selected Skill's original output style.
-
-Use `$commit-reviewer` for staged Commit drafts or MR readiness checks on one explicit Repo. Follow its native `inspect`, analysis, `verify`/`report` workflow and preserve snapshot IDs, full SHAs and real developer confirmations. Commit mode reads staged changes only and stays offline. MR mode fetches only the selected remote target; ambiguous remotes need an explicit choice. Run it with the shared helper runner and a fresh `<workspace>/.commit-reviewer-runtime/<unique>` evidence directory. Exit 3 from report means a saved report still has failures, gaps or pending confirmation. Use the current Codex model settings. Present the draft for the developer to copy; Stage, Commit, Rebase, Push and MR creation remain developer actions.
+Use the workflow's own presentation by default. Load `output-style` only when the user explicitly requests or selects it for this task. Preserve required sections, evidence and completion gates.

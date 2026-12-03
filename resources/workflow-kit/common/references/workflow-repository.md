@@ -6,14 +6,9 @@ Skill. Use this repository root for Codex and Wiki. This profile governs local
 tasks even when an ancestor contains a Group profile. Review helpers use the
 actual declared VSCode workspace and saved `.code-workspace` when present.
 
-For human-readable output, use the installed `$output-style` at
-`.agents/skills/output-style/SKILL.md` before the selected workflow's fallback.
-Preserve required artifact structure, evidence and completion gates. If absent,
-keep the selected Skill's original output style.
+Use the workflow's own presentation by default. Load `output-style` only when the user explicitly requests or selects it for this task. Preserve required sections, evidence and completion gates.
 
-Choose the development workflow requested by the user. When BMAD is selected, start
-with `$bmad-help`, then invoke the chosen Skill; `$bmad-build` is the implementation
-entry point. This repository root has one bundled runtime and 29 Codex Skills. Pass
+Choose the development workflow requested by the user. When BMAD is selected, enter the chosen `wk-*` stage. Use `$wk-build` for a clear change and `$bmad-help` when the stage is unclear. This repository root has one bundled runtime and 29 Codex Skills. Pass
 the explicit project path to workflows, use `wiki/` as project knowledge and
 `_bmad-output/` for planning and implementation artifacts. Preserve user
 configuration, memory, render snapshots and generated output. If status reports
@@ -31,7 +26,7 @@ directory such as `--context-dir`, place it under the runner's
 `<repository-root>/.gitlab-workspace/runtime/tmp` directory.
 
 Use `$codebase-wiki` for Wiki maintenance, queries, functional exploration,
-static code audit, ADR, Synthesis, BA/SA/SD, NotebookLM export and archaeology.
+static code audit, verification of supplied requirements, ADR, Synthesis, BA/SA/SD, NotebookLM export and archaeology.
 Normal queries are Wiki-first; source-first branches follow the Skill's router.
 Use the native source inventory and Reviewer read plans. Account for all required
 coverage, fixed evidence and unread obligations.
@@ -62,4 +57,4 @@ visible, and publish only the native outcome verified by its receipt. Reports
 stay under the selected Repo's `review-reports/`; posting remains a separately
 authorized action. Reviewer runtime must remain outside every Git Repo.
 
-Use `$commit-reviewer` for staged Commit drafts or MR readiness checks on one explicit Repo. Follow its native `inspect`, analysis, `verify`/`report` workflow and preserve snapshot IDs, full SHAs and real developer confirmations. Commit mode reads staged changes only and stays offline. MR mode fetches only the selected remote target; ambiguous remotes need an explicit choice. Run it with the shared helper runner and a fresh `<workspace>/.commit-reviewer-runtime/<unique>` evidence directory. Exit 3 from report means a saved report still has failures, gaps or pending confirmation. Use the current Codex model settings. Present the draft for the developer to copy; Stage, Commit, Rebase, Push and MR creation remain developer actions.
+Use `$commit-reviewer` for staged Commit drafts or MR readiness on one Repo. Follow its snapshot, evidence and developer confirmation rules. `report` exit 3 delivers findings or pending checks. The developer performs Stage, Commit, Rebase, Push and MR creation.

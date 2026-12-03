@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import posixpath
+import re
 from pathlib import Path
 import unittest
 import zipfile
@@ -27,6 +29,30 @@ class BmadEntrypointsTests(unittest.TestCase):
         workspace_registry = ROOT.parent / 'GitlabWorkSpace/resources/bmad/entrypoints.json'
         if workspace_registry.is_file():
             self.assertEqual(registry, json.loads(workspace_registry.read_text(encoding='utf-8')))
+
+    def test_installed_profiles_route_mr_readiness_and_require_explicit_output_style(self):
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        with zipfile.ZipFile(ROOT / f"dist/gitlab-workspace-kit-{version}.zip") as archive:
+            for prefix, profile in (("payload", "group"), ("repository-payload", "repository")):
+                kit = f"workflow-kit/{prefix}/.agents/gitlab-workspace-kit"
+                with self.subTest(profile=profile):
+                    entry = archive.read(f"{kit}/group-instructions.md").decode("utf-8")
+                    self.assertRegex(entry, r"\x60\$commit-reviewer\x60[^.\n]*MR readiness")
+                    self.assertRegex(entry, r"\x60\$merge-reviewer\x60[^.\n]*base/head")
+                    self.assertRegex(entry, r"\x60\$release-reviewer\x60[^.\n]*deployment")
+                    for name in ("profile.md", f"references/workflow-{profile}.md"):
+                        policy = archive.read(f"{kit}/{name}").decode("utf-8")
+                        self.assertIn("own presentation by default", policy)
+                        self.assertRegex(policy, r"Load \x60output-style\x60 only when the user explicitly requests or selects")
+                    for name in ("goal", "plan", "build", "verify", "project"):
+                        parent = f"workflow-kit/{prefix}/.agents/skills/wk-{name}"
+                        entry = archive.read(f"{parent}/SKILL.md").decode("utf-8")
+                        link = re.search(r"\]\(([^)]+bmad-execution\.md)\)", entry)
+                        self.assertIsNotNone(link, name)
+                        rules = posixpath.normpath(posixpath.join(parent, link.group(1)))
+                        self.assertEqual(f"{kit}/references/bmad-execution.md", rules)
+                        self.assertIn(b"bmad-entrypoints.json", archive.read(rules))
+                        self.assertIn(f"{kit}/references/bmad-entrypoints.json", archive.namelist())
 
     def test_external_profiles_keep_the_router_but_do_not_claim_verified_native_capabilities(self):
         version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
