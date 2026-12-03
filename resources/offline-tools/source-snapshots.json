@@ -298,13 +298,13 @@
       "version": "6.12.4"
     },
     "codebase-wiki": {
-      "archiveSha256": "5517cbffebb5cc14320b85ac1e038556db9b2883580b20581793107703636e48",
-      "commit": "ad0aa3fdabd18e2993e1e7dc27a04333980a2ca5",
+      "archiveSha256": "9ec89c7057961450c262d1c254484dfe3a11f5503e08c4faf9e381ed342f6c84",
+      "commit": "129bd011ca711fac220eeadaaddf97be40796703",
       "dirty": false,
-      "entryRoot": "codebase-llm-wiki-codex-0.8.0",
-      "filename": "codebase-llm-wiki-codex-0.8.0.zip",
+      "entryRoot": "codebase-llm-wiki-codex-0.8.1",
+      "filename": "codebase-llm-wiki-codex-0.8.1.zip",
       "files": {
-        ".agents/skills/codebase-wiki/SKILL.md": "69b56010e5233005911f95589646e4b5f8320426080c2f409403fcb1789a21d5",
+        ".agents/skills/codebase-wiki/SKILL.md": "b563fa46d4d3f3b6f61fe2015a7b37f52373677368b74622f86decdc735e5ec3",
         ".agents/skills/codebase-wiki/VERSION": "967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32",
         ".agents/skills/codebase-wiki/agents/openai.yaml": "9271764c5926e0b6bdbdb6dc3c85b993239457af0fd8afb1bf5d4eb5ff69f16f",
         ".agents/skills/codebase-wiki/assets/adr-template.md": "997ef0b94714ec9f4f55eb76c5b8f90f1b8a662e12f6e0d003c1ed8bf7abac76",
@@ -334,7 +334,7 @@
         ".agents/skills/codebase-wiki/assets/synthesis-template.md": "45bb257325b139ffe54f2094f13cd364dd5ee96a535434462b5a8d0b199aebbf",
         ".agents/skills/codebase-wiki/assets/system-analysis-template.md": "d833d3dc752c8cc06a97f090e68a1f29cb70ead6723e76a7a8bb9f2367e70d9b",
         ".agents/skills/codebase-wiki/assets/system-design-template.md": "1df551536536936d95ba8e3bda0970d14461965c6cc9eb794cf4aac453fa34ac",
-        ".agents/skills/codebase-wiki/assets/target-agents-block.md": "9bbf226b1fda7d9ceea1df2eb06ec79953f8aa9d3e310bf7dd1333634054ed57",
+        ".agents/skills/codebase-wiki/assets/target-agents-block.md": "660b3359d923b25073ad00e6f792e5a64ecf599c520d68f9d09683602147a806",
         ".agents/skills/codebase-wiki/assets/wiki-starter/architecture/.gitkeep": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
         ".agents/skills/codebase-wiki/assets/wiki-starter/decisions/.gitkeep": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
         ".agents/skills/codebase-wiki/assets/wiki-starter/dependencies/.gitkeep": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
@@ -367,7 +367,7 @@
         ".agents/skills/codebase-wiki/references/hooks-specification.md": "05a78a612556112b1ac98b4c22c638428ed5ae8323d8cdaed3c090f7de37d15e",
         ".agents/skills/codebase-wiki/references/ingest-workflow.md": "a8037cf056dbcce983329bb43d8005498c98e63aaa5298df16f7f9b4837a6cfc",
         ".agents/skills/codebase-wiki/references/install-workflow.md": "1f39f79f75ed81231660c1e26dd424f24e9154efdf9af39310e190e7c2a606ad",
-        ".agents/skills/codebase-wiki/references/intent-routing.md": "16b77a9f14728a66c75487ab0cdada41d4a647b9e0949d8c7b84c3073cc3e5da",
+        ".agents/skills/codebase-wiki/references/intent-routing.md": "d519b14cba76bd400ed6602cea5dd9c9aa534f6c7f3823cc196d168420bcd140",
         ".agents/skills/codebase-wiki/references/lint-checklist.md": "6593186b1c0eace750576e3293f54e46ce2f324ffba1ad005f4859db297d253e",
         ".agents/skills/codebase-wiki/references/log-operations.md": "4df32921aa21afde949026615d619d7122bebdcf55304989467f920d0bc2b990",
         ".agents/skills/codebase-wiki/references/notebooklm-export-workflow.md": "5d950b688554e7302781388ec8a383c1e7ddee732926675401b05663ea862c69",
@@ -614,26 +614,26 @@
         ".agents/skills/codebase-wiki/vendor/archify/skill-release.json": "1ea25551e0359e547267d40e83812ffd1a7bdf7398826b65f2a2fcf1a11ba596",
         ".codex/config.toml": "13a0a8277973e612c5b9e9864148bf6e0bcdab719666dbecfffc3529b50d6bb4",
         ".codex/hooks.json": "12d0ca65ac31d369dad7e9876087c415db8677a5e4d2ad014a50ceb35756fa30",
-        "AGENTS.md": "9bbf226b1fda7d9ceea1df2eb06ec79953f8aa9d3e310bf7dd1333634054ed57",
+        "AGENTS.md": "660b3359d923b25073ad00e6f792e5a64ecf599c520d68f9d09683602147a806",
         "Codex.md": "a08cfa15485736e2bbb7a832fc80e3e17f73370f05ef2e08ca0a1f0c6802a876",
         "LICENSE": "7be3f03eb9f3cfb406d92a04a472b43f033d6be38b818ecc4a3723f9aef0e14c",
-        "README.md": "3d2e0fb4db7f73b2a3e9bbbb042ff9f0f525b44725e191fb99da864fe2cb8a78",
-        "VERSION": "a66780da23103beaf12432b418508966b31a2a3a787f9468a5b6cdaa8667c1ef"
+        "README.md": "d0e2b119cdf9d36c757da6c702fdd3520450b717a1a553af0df0d13b4da76d57",
+        "VERSION": "aaf6721dc37c40b4233accfc081f25776ff3bd1d2a4b9d5cea760d1c2cf86665"
       },
       "repository": "code-base-llm-wiki",
       "sourceKind": "official-release",
-      "treeSha256": "868aa960674539d9fd6f27cfe78fa12a568ef82689c36c93262fdee461868369",
-      "version": "0.8.0"
+      "treeSha256": "a5e59da54e06a41a4586e6d1bb5eca06f459fb80e10abe62db9e14c2e41b61a9",
+      "version": "0.8.1"
     },
     "commit-reviewer": {
-      "archiveSha256": "debe3c7a6900c4c3aed68eba4064575cdc2f63db17d610b94d6de7afb94746d5",
-      "commit": "b43a2fbc276f6f77dc1a6897ac91e700723be2d5",
+      "archiveSha256": "d41a756c415b3d41ce4b27f97970e56dabccc5e8415cec04d799886be1bbffce",
+      "commit": "89b7e14e23b1c4a86478a5f3fe268524d1cd8657",
       "dirty": false,
       "entryRoot": "commit-reviewer",
-      "filename": "commit-reviewer-0.1.0.zip",
+      "filename": "commit-reviewer-0.1.1.zip",
       "files": {
-        "SKILL.md": "2a55f3168bca3cfb4702813742ad922c8df72c9955acf2f1aa9912edd250a9f1",
-        "VERSION": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "SKILL.md": "f6658f20528e03bcbfd153b3292a305102fd542c466ed28447e23ebbff1c3d22",
+        "VERSION": "80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c",
         "agents/openai.yaml": "3f7d0fcb0d51d80d0058bae4585ca2169900dd193c94a675be3860566b481b92",
         "assets/mr-report.md": "077bdd6d7b4e92d3878dd3c0f44d950f7e412e0ba82285c1edfc1f0e712ec40e",
         "references/workflow.md": "f8bdcbb227a1e48436f752c96aeb7601368f2e255fe37628d4a90ed734e83e1c",
@@ -642,18 +642,18 @@
       },
       "repository": "CommitReviewer",
       "sourceKind": "official-release",
-      "treeSha256": "12a2333b866c47769230d6c30c7df9743d9e24fa6d4b7fe4ea4a162ca0d3c50a",
-      "version": "0.1.0"
+      "treeSha256": "50809464d0cbcb510e881739b40822320f1001a3d0c35f46f2cadc1b00642af8",
+      "version": "0.1.1"
     },
     "merge-reviewer": {
-      "archiveSha256": "42854cc21a3235e3a03d87e78343849c96ed202859347d6324ee7e91aaab6565",
-      "commit": "9879ccd2c865267da0421951eee93fbcde9902e1",
+      "archiveSha256": "7b546e1831b50f9966638bd185afbec9f72c9b1ab7c234351930c97c4ecbf169",
+      "commit": "c4f961ee608e97fc725f7eda2dc66ae2fe960759",
       "dirty": false,
       "entryRoot": "merge-reviewer",
-      "filename": "merge-reviewer-0.27.0.zip",
+      "filename": "merge-reviewer-0.27.1.zip",
       "files": {
-        "SKILL.md": "8c56fc014a3da569978a991623eab8a2483007b14f2722fd9a336b949c362a7e",
-        "VERSION": "8056838d30429d7dff5aab40c0cbae02afaa75c7016b6cc9cd586563d31bea17",
+        "SKILL.md": "a13bffa369511dbd8acf5450f6c677c5168452dfa4ce6c48bff4cfeb1e1a7962",
+        "VERSION": "452979b753d5298bbafeeec3188b8a1b5c6bf5e8a05b658604caa5273ed72e57",
         "agents/openai.yaml": "b5ed995d59e34d9d8f555a00f1dd30fc6593dda071f16e0eb8e58e4c5f3495f5",
         "capabilities.json": "011d1c7e2c712014ba8a94066215e6fd3ea8effe36b992f1e29891146756e9f9",
         "references/authoring.md": "eb6f9b5b8ed2e6de914d02a5f99a16005e04ffacf85b35482aa7ab9ccd125b51",
@@ -663,7 +663,7 @@
         "references/dependency-review.md": "1b22e8b39a8ac0fd6de949a31b146540a6f08dce45f42fd94ce50f8a2af82910",
         "references/paging-workflow.md": "6415ff3f262e81153b725b083e1a0f9b81abfd17cb47aee5f299eab970d11461",
         "references/report-style.md": "fd0d4ac73fdb284b733b09b249efe0f921898ac9130e3356f2e168cefca8f8c9",
-        "references/review-rules.md": "ed54dd25813f69d69d3109a2e8432793a1de66a6254beb5ffa2a730d68c3f031",
+        "references/review-rules.md": "5754c3d46a802ffc761c5db3c8d64add5e21f87265a1c9d7146e80d483f4844d",
         "references/runtime-controls.md": "1958e9533c34e3fbf054613a621f9d3a6752ba19b2f6ca08aacb5897c88531c1",
         "references/session-workflow.md": "1e2044852d76b3a6ebfda94d4c4f801985b0adb3f2343275cd60295314b37db6",
         "references/usage.md": "4961687ca614896f8aacc0a84628133db75838e32b48c6ee73b958596959bb5a",
@@ -709,18 +709,18 @@
       },
       "repository": "MergeReviewer",
       "sourceKind": "official-release",
-      "treeSha256": "3863e3f3f0a93e7c134267e58f4b15c02b87d18ff3e4ebd7974d86708ace27c1",
-      "version": "0.27.0"
+      "treeSha256": "f60e861a1df69a2aad76364f8ab808a8d7908cb67d44bcf5175588e137c981a0",
+      "version": "0.27.1"
     },
     "release-reviewer": {
-      "archiveSha256": "8cedb8ed7d55dd8a4a82b5c1a0ed9a2159cf16f171645908b1a256a021eab335",
-      "commit": "9083b4a9dbdd1dd52a4c52bf66af8f7b63443be4",
+      "archiveSha256": "fa387b54d7d7c0662d5fbf4e2370f821bcd190595c7800e9c1dd66f5cf047918",
+      "commit": "85310845eda78b98f8492c5b17942bd3c8c04202",
       "dirty": false,
       "entryRoot": "release-reviewer",
-      "filename": "release-reviewer-0.12.9.zip",
+      "filename": "release-reviewer-0.12.10.zip",
       "files": {
-        "SKILL.md": "a1fc1ae1015d01cfb7bb6f057ce0074d3e0120f553d95a6fc604efbd8713d243",
-        "VERSION": "2b3e0d25b06e4cba20a073979dccf30e5b4d630f03b4ab656c1af8b824728dc8",
+        "SKILL.md": "382992e60177b5152642c5abf22fc2b9761f7610281c0d7779bcd3554f05b4ef",
+        "VERSION": "52c48b66c3b8761b1037f4641a549f8a016034f95d81e9a14261b484de12c72c",
         "agents/openai.yaml": "54dcc5409d56c8505df85a9dc63767c5001170acdfd07d42de3a0781786bb105",
         "references/evidence-workflow.md": "59c2c59a3c4d971f00181caa2c8edd7b077d5978db528c3359c60b0704745783",
         "references/fast-session.md": "826ec1a692da77070bc339bfe8fd999503d4897df73552b3f385a406dfbdc815",
@@ -757,11 +757,11 @@
         "scripts/windows-local-lease.ps1": "82bab331d3fc26ef537c59bc97d1670e193ab61f0f2c20eb40989e42878dcc0f",
         "scripts/windows_local_lease.py": "7b6a8d45245044f767ca2fc04d9ebdb3855be9d0515007d78afca3ca8b8c325d"
       },
-      "payloadSha256": "acac0480656af616d03ec07d691c09140ba097e684176c8e27c343403f29a9a3",
+      "payloadSha256": "26f314e96dd1a80fe2d76c89a3404352e209d6f8826fe6de7fe2be756190b548",
       "repository": "ReleaseReviewer",
       "sourceKind": "official-release",
-      "treeSha256": "29e35572d50dda6db17f2d6bfde44917f2972e0dde2adc5389605cb552fc7c00",
-      "version": "0.12.9"
+      "treeSha256": "e196fb579074cdb6222de341fdafc47c8aff8af8cb2549d5bb881cdad6652f3c",
+      "version": "0.12.10"
     }
   },
   "workspaceFiles": {
@@ -798,6 +798,6 @@
     "resources/workflow-kit/skills/wk-plan/SKILL.md": "5bb4a88e8813f07e90ebb60d4fba5f64880e7f7d4c956fc80f70e0ca04499ac6",
     "resources/workflow-kit/skills/wk-project/SKILL.md": "1138f3e0d4748fcc8cb052977763d69aa4121ed3df8110cb534ce331e18bc6ee",
     "resources/workflow-kit/skills/wk-verify/SKILL.md": "e8ba3a6ea8574903069762ec00af6c48af8fa52cd7cf737e81ef11ac02862ab4",
-    "resources/workflow-kit/trusted-predecessors.json": "a0f5ccfbd27d4dd555f3423fc356742c1a5739b8dedcb400988f9c03c3b5a227"
+    "resources/workflow-kit/trusted-predecessors.json": "a1341f41edaae05bfbc9ca03cb3078e2e715da547eaa1a553382e9d72bd82be1"
   }
 }

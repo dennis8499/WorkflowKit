@@ -1,6 +1,6 @@
 # WorkflowKit
 
-WorkflowKit 是可離線建置的 Codex 工作流程套件，支援獨立 Git Repository 與含直接子 Repo 的 Group。1.13.0 套件包含 Codebase LLM Wiki 0.8.0、MergeReviewer 0.27.0、ReleaseReviewer 0.12.9、Output Style，以及 BMAD Method v6.12.4 Core+BMM 的 29 個 Codex Skills 和五個輕量 BMAD 入口。
+WorkflowKit 是可離線建置的 Codex 工作流程套件，支援獨立 Git Repository 與含直接子 Repo 的 Group。1.13.0 套件包含 Codebase LLM Wiki 0.8.1、MergeReviewer 0.27.1、ReleaseReviewer 0.12.10、Output Style，以及 BMAD Method v6.12.4 Core+BMM 的 29 個 Codex Skills 和五個輕量 BMAD 入口。
 
 1.12.8 支援從 1.12.4 與已驗證的 1.12.5 至 1.12.8 本機候選包升級及交易回復。ReleaseReviewer 回收暫存 refs 時會核對該次工作的 Git runtime、Repo 與原 SHA。詳見 [1.12.8 發行說明](docs/releases/v1.12.8.md)。
 
@@ -24,7 +24,7 @@ WorkflowKit 是可離線建置的 Codex 工作流程套件，支援獨立 Git Re
 
 需要 Python 3.11+。安裝器不需要 Node.js 或網路；若環境沒有 `uv`，安裝仍會完成並提示你在執行 BMAD 工作流程前備妥它。
 
-下載並解壓正式附件 `gitlab-workspace-kit-1.13.0.zip`，在解壓後的 `workflow-kit/` 目錄執行下列指令。[WorkflowKit 1.13.0 正式附件](https://github.com/dennis8499/WorkflowKit/releases/tag/v1.13.0)
+下載並解壓正式附件 `gitlab-workspace-kit-1.13.1.zip`，在解壓後的 `workflow-kit/` 目錄執行下列指令。[WorkflowKit 1.13.1 正式附件](https://github.com/dennis8499/WorkflowKit/releases/tag/v1.13.1)
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
@@ -35,7 +35,7 @@ python -X utf8 -B install.py --target C:\projects\MyProject
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
 python -X utf8 -B install.py --target C:\projects\MyRepo --profile repository
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.13.0
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.13.1
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 
@@ -104,4 +104,4 @@ BMAD 上游固定於 [v6.12.4](https://github.com/bmad-code-org/BMAD-METHOD/rele
 
 ## Commit 準備與 MR 前檢查
 
-Group 與 Repository profiles 均包含 CommitReviewer 0.1.0。使用 `$commit-reviewer` 準備已暫存變更的 Commit 草稿，或檢查 MR 前的主線同步、線性歷史、Issue 編號與他人異動。報告位於受檢 Repo 的 `review-reports/`，草稿由開發者手動複製。Commit 模式不連網；MR 模式只精確 Fetch 選定目標。模型沿用目前 Codex 設定。
+Group 與 Repository profiles 均包含 CommitReviewer 0.1.1。使用 `$commit-reviewer` 準備已暫存變更的 Commit 草稿，或檢查 MR 前的主線同步、線性歷史、Issue 編號與他人異動。報告位於受檢 Repo 的 `review-reports/`，草稿由開發者手動複製。Commit 模式不連網；MR 模式只精確 Fetch 選定目標。模型沿用目前 Codex 設定。
