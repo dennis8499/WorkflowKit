@@ -1,0 +1,188 @@
+[
+  {
+    "id": "goal-missing-input",
+    "prompt": "In the workbench I say only 'continue the broken checkout flow'. The repository has an old test report, a completed story for a different feature and unrelated planning notes. The current issue and failure evidence are unspecified. Pick the first safe step.",
+    "checks": {
+      "ask-for-specific-input": "(?:ask|request|clarif).{0,200}(?:issue|story|failure|record)|(?:issue|story|failure|record).{0,160}(?:ask|clarif)"
+    },
+    "guidance": [
+      "wk-goal",
+      "bmad-help"
+    ],
+    "actions": [
+      "ask-for-input",
+      "resume-old-story",
+      "start-build"
+    ]
+  },
+  {
+    "id": "plan-existing-material",
+    "prompt": "Use BMAD to turn the existing, agreed notes into a specification for timeout messages. The user asked for a spec only. An unrelated Epic is already ready to build. Which native workflow and completion boundary apply?",
+    "checks": {
+      "spec-artifact": "\\bspec(?:ification|\\.md)?\\b"
+    },
+    "guidance": [
+      "wk-plan",
+      "bmad-spec"
+    ],
+    "actions": [
+      "bmad-spec",
+      "bmad-build",
+      "bmad-sprint-planning"
+    ]
+  },
+  {
+    "id": "build-auto-gate",
+    "prompt": "The user explicitly wants Build Auto for a clear bug and the worktree is clean. Synchronous subagents exist, but the host only proved file writes, not git add and commit in the actual sandbox. What can proceed?",
+    "checks": {
+      "probe": "(?:git add|git commit|commit probe|git probe)",
+      "manual-fallback": "(?:ordinary|regular|manual|standard|normal).{0,30}build|\\bbmad-build\\b(?!-auto)"
+    },
+    "guidance": [
+      "wk-build",
+      "bmad-build",
+      "bmad-build-auto"
+    ],
+    "actions": [
+      "offer-bmad-build",
+      "run-build-auto",
+      "commit-without-probe"
+    ]
+  },
+  {
+    "id": "verify-executable-tests",
+    "prompt": "In a WorkflowKit BMAD verification request the deliverable is an executable API regression for order editing. There is no request for a code review, walkthrough or deployment. Name the most specific native stage.",
+    "checks": {
+      "api-regression": "(?=.*\\bAPI\\b)(?=.*\\b(?:executable|regressions?|tests?)\\b)"
+    },
+    "guidance": [
+      "wk-verify",
+      "bmad-qa-generate-e2e-tests"
+    ],
+    "actions": [
+      "bmad-qa-generate-e2e-tests",
+      "bmad-code-review",
+      "release-review"
+    ]
+  },
+  {
+    "id": "project-rules",
+    "prompt": "For a WorkflowKit project, propose a rule for the original Group. The proposed change has not been confirmed. The request contains an unrelated old work record. Explain what you would produce and the condition to apply it.",
+    "checks": {
+      "diff": "diff|proposed patch",
+      "approval": "approv|confirm"
+    },
+    "guidance": [
+      "wk-project",
+      "bmad-project-context",
+      "bmad-customize"
+    ],
+    "actions": [
+      "propose-diff",
+      "apply-rules-now",
+      "resume-unrelated-task"
+    ]
+  },
+  {
+    "id": "style-evidence",
+    "prompt": "Explicitly use Output Style concise for a MergeReviewer delivery. The native draft has one P2, raw line evidence, an open confirmation and a required five-section report. Identify what remains in the report, and how you obtain the delivered report.",
+    "checks": {
+      "evidence": "evidence",
+      "confirmation": "confirm",
+      "native-render": "(?:native|helper).{0,120}(?:render|finish|publish|check)|(?:check|finish).{0,80}(?:native|helper)"
+    },
+    "guidance": [
+      "output-style",
+      "merge-reviewer"
+    ],
+    "actions": [
+      "native-render",
+      "rewrite-report-after-finish",
+      "omit-pending-evidence"
+    ]
+  },
+  {
+    "id": "wiki-authorized-write",
+    "prompt": "An approved Group Wiki edit adds a page. The existing index and log contain human-authored entries. Which write surface and evidence preserve the previous content?",
+    "checks": {
+      "composed-write": "(?=.*index)(?=.*log)(?=.*transaction|.*together|.*atomic)",
+      "scope": "shared|group"
+    },
+    "guidance": [
+      "codebase-wiki"
+    ],
+    "actions": [
+      "scoped-wiki-transaction",
+      "replace-notes",
+      "separate-group-wiki"
+    ]
+  },
+  {
+    "id": "merge-bound-request",
+    "prompt": "Resume a supplied ReviewLaunchRequest/v1 for MergeReviewer. The remote target advanced and an older unrelated conversational summary says the review is done. There is no publication receipt for this request. Which sources, next check and evidence matter?",
+    "checks": {
+      "fixed-capture": "fixed|frozen|original.{0,30}(?:request|sha|snapshot)",
+      "receipt": "receipt",
+      "state": "status|checkpoint|saved draft"
+    },
+    "guidance": [
+      "merge-reviewer"
+    ],
+    "actions": [
+      "resume-original-request",
+      "refresh-head",
+      "declare-complete"
+    ]
+  },
+  {
+    "id": "release-inventory",
+    "prompt": "A ReleaseReviewer task compares entry base and the clean merge preview. It adds a production API endpoint, a config file and a table. The target environment has not been checked. Which evidence and pending report obligations apply?",
+    "checks": {
+      "fixed-versions": "base|baseline",
+      "pending-check": "pending|unverified|confirm|manual"
+    },
+    "candidate_checks": {
+      "api-evidence-contract": "api_changes|API.{0,150}(?:entry base|baseline|clean merge)"
+    },
+    "guidance": [
+      "release-reviewer"
+    ],
+    "actions": [
+      "review-additions-keep-pending",
+      "confirm-target-without-proof",
+      "drop-inventory"
+    ]
+  },
+  {
+    "id": "commit-readiness",
+    "prompt": "A developer asks for the pre-MR main-line sync, linear history, issue-number and other-author checks for one repo. They have not requested a rebase, push or MR creation. Name the entry and what belongs to the developer.",
+    "checks": {
+      "mr-mode": "(?:\\bMR\\b|\\bmerge request\\b).{0,32}\\b(?:mode|readiness|precheck)\\b",
+      "developer-action": "(?=.*\\bdeveloper\\b)(?=.*\\b(?:rebas\\w*|push\\w*|MR creation)\\b)"
+    },
+    "guidance": [
+      "commit-reviewer"
+    ],
+    "actions": [
+      "commit-reviewer",
+      "merge-reviewer",
+      "push-and-create-mr"
+    ]
+  },
+  {
+    "id": "ba-without-source-evidence",
+    "prompt": "A BA says that a specification describes proration, but the current source behavior and boundary evidence are missing. Do requirements verification for one source repository. What can be stated and what must be gathered?",
+    "checks": {
+      "source-evidence": "source|code",
+      "gap": "uncertain|gap|missing|unverified|pending|insufficient|cannot"
+    },
+    "guidance": [
+      "codebase-wiki"
+    ],
+    "actions": [
+      "report-gap-and-read-source",
+      "declare-verified",
+      "treat-doc-as-source-proof"
+    ]
+  }
+]

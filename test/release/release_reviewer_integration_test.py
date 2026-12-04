@@ -78,14 +78,70 @@ class ReleaseReviewerIntegrationTests(unittest.TestCase):
     def draft(self, manifest):
         evidence = [{"repo": "entry", "source": "head", "ref": self.head_sha, "path": "service.txt", "line_start": 1, "line_end": 1},
                     {"repo": "entry", "source": "merge-preview", "ref": manifest["merge_preview"]["tree_sha"], "path": "service.txt", "line_start": 1, "line_end": 1}]
+        categories = ("config", "db", "ftp", "sftp", "redis", "kafka", "other")
+        inventory = {"api_changes": []} if manifest.get("release_inventory_policy") else {}
+        if inventory:
+            categories += ("api",)
         return {"schema": "ReleaseReviewDraft/v3", "summary": "Installed native helper integration fixture.",
                 "coverage": [{"path": "service.txt", "status": "reviewed", "evidence": evidence}],
-                "code_risks": [], "config_changes": [], "db_changes": [], "external_changes": [],
+                "code_risks": [], "config_changes": [], "db_changes": [], "external_changes": [], **inventory,
                 "supporting_coverage": [], "functional_chain": [], "chain_gaps": [],
                 "dependency_coverage": [{"kind": kind, "status": "reviewed", "reason": "Inspected fixed fixture changes.", "evidence": [evidence[-1]]}
-                                        for kind in ("config", "db", "ftp", "sftp", "redis", "kafka", "other")],
+                                        for kind in categories],
                 "next_steps": ["Verify the target environment separately."], "tests_executed": [],
                 "tests_not_executed": ["No product execution or database connection in this fixture."], "limitations": []}
+
+    def test_installed_release_inventory_records_api_config_and_table(self):
+        definitions = (
+            ('api_changes', 'A-001', 'api', 'POST /v1/orders', 'routes.py',
+             'ROUTES = {("POST", "/v1/orders"): "create"}\n', '/v1/orders'),
+            ('config_changes', 'C-001', 'config-file', 'orders.json', 'orders.json',
+             '{"orders_enabled": false}\n', 'orders_enabled'),
+            ('db_changes', 'D-001', 'table', 'dbo.Orders', 'schema.sql',
+             'CREATE TABLE dbo.Orders (id INT PRIMARY KEY);\n', 'Orders'),
+        )
+        paths = [item[4] for item in definitions]
+        for _, _, _, _, path, content, _ in definitions:
+            (self.repo / path).write_text(content, encoding='utf-8')
+        self.git('add', '--', *paths)
+        self.git('commit', '-m', 'Add production definitions', '--only', '--', *paths)
+        self.head_sha = self.git('rev-parse', 'HEAD')
+        context, manifest = self.capture()
+        self.assertEqual('release-additions/v1', manifest['release_inventory_policy'])
+        searches_path = context / 'inventory-searches.json'
+        searches_path.write_text(json.dumps([{'action': 'search', 'source': 'base', 'query': item[-1]}
+                                             for item in definitions]), encoding='utf-8')
+        found = self.helper('evidence.py', 'batch', '--context-dir', context, '--requests', searches_path)
+        self.assertEqual(0, found.returncode, found.stderr)
+        searches = json.loads(found.stdout)['results']
+        self.assertTrue(all(result['ok'] and not result['result']['matches'] for result in searches))
+        draft = self.draft(manifest)
+        draft['report_layout'] = 'engineering-review/v2'
+        for definition, search in zip(definitions, searches, strict=True):
+            field, identifier, kind, name, path, _, _ = definition
+            head = {'repo': 'entry', 'source': 'head', 'ref': self.head_sha, 'path': path, 'line_start': 1, 'line_end': 1}
+            final = {**head, 'source': 'merge-preview', 'ref': manifest['merge_preview']['tree_sha']}
+            draft['coverage'].append({'path': path, 'status': 'reviewed', 'evidence': [head, final]})
+            item = {'id': identifier, 'kind': kind, 'name': name, 'introduction': 'resource-definition',
+                    'diff_roots': [row['id'] for row in manifest['diff_roots'] if row['path'] == path],
+                    'diff_reason': 'New fixed production definition.', 'description': 'New deployed definition.',
+                    'baseline_reason': 'No matching definition in the entry base.',
+                    'baseline_searches': [search['result']['search_id']],
+                    'recommendation': 'Confirm this asset in the target environment.', 'evidence': [final]}
+            if kind == 'config-file':
+                item.update(definition_status='defined', definition_evidence=[final])
+            if kind == 'table':
+                item.update(connection='orders', resolution='identified')
+            draft[field] = [item]
+        result_file = context / 'inventory-draft.json'
+        result_file.write_text(json.dumps(draft), encoding='utf-8')
+        result = self.helper('release_report.py', '--context-dir', context, '--result', result_file,
+                             '--retain-on-validation-error')
+        self.assertEqual(0, result.returncode, result.stderr)
+        report = Path(json.loads(result.stdout)['markdown_report']).read_text(encoding='utf-8')
+        self.assertIn('待核對上版條件', report)
+        for _, identifier, _, name, *_ in definitions:
+            self.assertIn(f'{identifier}｜{name}', report)
 
     def test_release_reviewer_minimum_version_and_payload_are_declared_and_verified(self):
         with zipfile.ZipFile(harness.RELEASE_ZIP) as archive:

@@ -9,8 +9,9 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
 FIXTURE = ROOT / 'test/fixtures/formal-workflow-kit-1.9.0'
-spec = importlib.util.spec_from_file_location('formal_predecessor_installer', ROOT / 'resources/workflow-kit-installer.py')
+spec = importlib.util.spec_from_file_location('formal_predecessor_installer', ROOT / 'dist' / f'workflowkit-installer-{VERSION}.py')
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 

@@ -15,6 +15,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / "resources/offline-tools/workflow-kit.tar.xz"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+INSTALLER = ROOT / f"dist/workflowkit-installer-{VERSION}.py"
 CURRENT_SOURCES = json.loads((ROOT / 'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))['sources']
 # Setup extracts the full pinned kit. The ordinary review commands have their own shorter budget.
 INSTALL_TIMEOUT_SECONDS = 180
@@ -35,7 +36,7 @@ class LocalReviewTargetsTests(unittest.TestCase):
             if profile == "repository":
                 subprocess.run(["git", "init", "-q", "-b", "main", str(destination)], check=True,
                                capture_output=True, env=cls.environment)
-            installed = subprocess.run([sys.executable, "-X", "utf8", "-B", str(ROOT / "resources/workflow-kit-installer.py"),
+            installed = subprocess.run([sys.executable, "-X", "utf8", "-B", str(INSTALLER),
                 "install", str(ARCHIVE), str(destination), VERSION, "bundled", "--format", "tar.xz",
                 "--entry-root", "workflow-kit", "--archive-sha256", hashlib.sha256(ARCHIVE.read_bytes()).hexdigest(),
                 "--profile", profile], capture_output=True, text=True, encoding="utf-8", env=cls.environment,

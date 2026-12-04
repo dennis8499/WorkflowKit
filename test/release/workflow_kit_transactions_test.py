@@ -19,11 +19,12 @@ from unittest import mock
 import zipfile
 
 import workflow_kit_installer_test as harness
+from predecessors import fixtures, zip_assets
 
 ROOT, ARCHIVE, MARKER = harness.ROOT, harness.ARCHIVE, harness.MARKER
 
 TRUST = json.loads((ROOT / "resources/workflow-kit/trusted-predecessors.json").read_text(encoding="utf-8"))
-installer_spec = importlib.util.spec_from_file_location("workflow_kit_predecessor_installer", ROOT / "resources/workflow-kit-installer.py")
+installer_spec = importlib.util.spec_from_file_location("workflow_kit_predecessor_installer", harness.INSTALLER)
 installer = importlib.util.module_from_spec(installer_spec)
 assert installer_spec and installer_spec.loader
 installer_spec.loader.exec_module(installer)
@@ -42,9 +43,8 @@ class TransactionTests(unittest.TestCase):
         def cleanup():
             if Path(temporary.name).resolve() != owned_root:
                 raise AssertionError('Test temporary root changed; preserving it.')
-            if os.name == 'nt' and owned_root.drive and not str(owned_root).startswith('\\\\'):
-                # Transaction backups retain long vendor license paths.
-                temporary.name = "\\\\?\\" + str(owned_root)
+            # Transaction backups retain long vendor license paths.
+            temporary.name = str(installer.stage_path(owned_root))
             for attempt in range(20):
                 try:
                     temporary.cleanup()
@@ -56,36 +56,17 @@ class TransactionTests(unittest.TestCase):
         self.addCleanup(cleanup)
         self.root = owned_root
         self.group = self.create_group(self.root, wiki="# User Wiki\n")
-        self.predecessor_assets = {}
 
-    def assets_for_predecessor(self, version):
-        if version != "1.3.4":
-            override = os.environ.get("WORKFLOW_KIT_TEST_PREDECESSOR_FIXTURE")
-            fixture = (Path(override) if override and version == os.environ.get("WORKFLOW_KIT_TEST_PREDECESSOR_VERSION")
-                       else ROOT / f"test/fixtures/workflow-kit-{version}")
-            return fixture / f"gitlab-workspace-kit-{version}.zip", fixture / "installer.py"
-
-        if version not in self.predecessor_assets:
-            source = self.root / "predecessors" / version
-            source.mkdir(parents=True)
-            archive = source / "source.zip"
-            exported = subprocess.run(
-                ["git", "archive", "--format=zip", f"--output={archive}", f"v{version}"],
-                cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
-            )
-            self.assertEqual(0, exported.returncode, exported.stderr or exported.stdout)
-            with zipfile.ZipFile(archive) as bundle:
-                bundle.extractall(source)
-            build = subprocess.run(
-                [sys.executable, "-X", "utf8", "-B", str(source / "scripts/build-workflow-kit.py")],
-                cwd=source, capture_output=True, text=True, encoding="utf-8", check=False,
-            )
-            self.assertEqual(0, build.returncode, build.stderr or build.stdout)
-            self.predecessor_assets[version] = (
-                source / "dist/gitlab-workspace-kit-1.3.4.zip",
-                source / "dist/workflowkit-installer-1.3.4.py",
-            )
-        return self.predecessor_assets[version]
+    @unittest.skipUnless(os.name == "nt", "Tests Windows paths longer than MAX_PATH.")
+    def test_snapshot_captures_files_below_long_transaction_backup_paths(self):
+        backups = Path(".gitlab-workspace/tool-installs/kit-test/backups")
+        relative = backups / ("module-" + "a" * 90) / ("distribution-" + "b" * 90) / "license.txt"
+        original = self.group / relative
+        self.assertGreater(len(str(original)), 260)
+        long_path = installer.stage_path(original)
+        long_path.parent.mkdir(parents=True)
+        long_path.write_bytes(b"prior license\n")
+        self.assertEqual(b"prior license\n", self.snapshot(self.group)[relative.as_posix()])
 
     def test_interrupted_stage_publication_does_not_block_next_install(self):
         interrupt = """
@@ -104,7 +85,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
 """
         archive_sha = hashlib.sha256(ARCHIVE.read_bytes()).hexdigest()
         failed = subprocess.run(
-            [sys.executable, '-X', 'utf8', '-B', '-c', interrupt, str(ROOT / 'resources/workflow-kit-installer.py'),
+            [sys.executable, '-X', 'utf8', '-B', '-c', interrupt, str(harness.INSTALLER),
              str(ARCHIVE), str(self.group), harness.VERSION, archive_sha],
             capture_output=True, text=True, encoding='utf-8', timeout=60, check=False,
         )
@@ -256,10 +237,13 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                 ("1.12.7", "repository", "bundled"),
                 ("1.12.7", "repository", "external"),
             )
+        latest = tuple(dict.fromkeys(("1.12.8", "1.13.0", "1.13.1", *fixtures.index['official'])))
         selected_version = os.environ.get("WORKFLOW_KIT_TEST_PREDECESSOR_VERSION")
-        if selected_version == harness.VERSION and os.environ.get("WORKFLOW_KIT_TEST_PREDECESSOR_FIXTURE"):
-            cases += tuple((selected_version, profile, mode) for profile in ("group", "repository")
-                           for mode in ("bundled", "external"))
+        if (selected_version == harness.VERSION and selected_version not in latest
+                and os.environ.get("WORKFLOW_KIT_TEST_PREDECESSOR_FIXTURE")):
+            latest += (selected_version,)
+        cases += tuple((version, profile, mode) for version in latest
+                       for profile in ("group", "repository") for mode in ("bundled", "external"))
         if selected_version:
             cases = tuple(case for case in cases if case[0] == selected_version)
             self.assertTrue(cases, f"No real predecessor cases found for {selected_version}.")
@@ -288,7 +272,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
 
                 report = target / "review-reports/previous/merge-review-prior.md"
                 report.write_text("Prior review report stays.\n", encoding="utf-8")
-                package, old_installer = self.assets_for_predecessor(version)
+                package, old_installer = zip_assets(version)
                 self.assertTrue(package.is_file(), f"Missing predecessor package: {package}")
                 self.assertTrue(old_installer.is_file(), f"Missing predecessor installer: {old_installer}")
                 archive_hash = hashlib.sha256(package.read_bytes()).hexdigest()
@@ -308,7 +292,13 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                     "1.3.6": "0.7.2", "1.5.0": "0.7.2", "1.6.0": "0.7.2", "1.8.0": "0.7.2",
                     "1.9.0": "0.7.2", "1.11.0": "0.7.4", "1.12.2": "0.7.5", "1.12.3": "0.7.5", "1.12.4": "0.7.5",
                     "1.12.5": "0.7.5", "1.12.6": "0.7.5", "1.12.7": "0.7.5", "1.12.8": "0.7.5",
+                    "1.13.0": "0.8.0", "1.13.1": "0.8.1",
                 }.get(version, "0.6.4")
+                if version in fixtures.index['official'] or (version == selected_version
+                        and os.environ.get('WORKFLOW_KIT_TEST_PREDECESSOR_FIXTURE')):
+                    with zipfile.ZipFile(package) as archive:
+                        published = json.loads(archive.read('workflow-kit/manifest.json'))
+                    source_wiki_version = published['upstream']['codebase-wiki']['version']
                 self.assertEqual(source_wiki_version, legacy_manifest["upstream"]["codebase-wiki"]["version"])
                 if version == "1.11.0":
                     self.assertEqual("0.23.0", legacy_manifest["upstream"]["merge-reviewer"]["version"])
@@ -342,6 +332,27 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                 if bmad_mode == "bundled":
                     custom.parent.mkdir(parents=True, exist_ok=True)
                     custom.write_text("User BMAD custom content stays.\n", encoding="utf-8")
+                user_paths = [target / 'AGENTS.md', target / '.gitignore']
+                repo = target if profile == 'repository' else target / 'Preserved Repo'
+                def git(*arguments):
+                    return subprocess.check_output(['git', '--no-optional-locks', '-C', str(repo), *arguments])
+                if version in latest:
+                    if profile == 'group':
+                        repo.mkdir()
+                        git('init', '--quiet', '-b', 'main')
+                    source = repo / 'local.py'
+                    source.write_bytes(b'value = "committed"\n')
+                    git('add', '--', source.name)
+                    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                        'commit', '--quiet', '--no-gpg-sign', '-m', 'Preserve repository history')
+                    source.write_bytes(b'value = "staged"\n')
+                    git('add', '--', source.name)
+                    source.write_bytes(b'value = "uncommitted"\n')
+                    user_paths.extend((repo / '.git/HEAD', repo / '.git/index', source))
+                    before_refs = git('show-ref', '--head')
+                with (target / '.gitignore').open('ab') as stream:
+                    stream.write(b'\n# User ignore rules\n/my-private-build/\n')
+                preserved = {path: path.read_bytes() for path in user_paths}
                 if version in ('1.8.0', '1.9.0', '1.12.4', '1.12.5', '1.12.6', '1.12.7', harness.VERSION):
                     for name in ('routing/merge-reviewer/prior.json', 'sessions/prior/draft.json', 'jobs/prior.json'):
                         path = target / '.review-runtime' / name
@@ -383,6 +394,15 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                                         for path in (target / '.review-runtime').rglob('*.json')})
                 self.assertEqual(b"user-owned earlier visualization\n", prior_diagram.read_bytes())
                 self.assertEqual("Prior review report stays.\n", report.read_text(encoding="utf-8"))
+                for path, contents in preserved.items():
+                    if path == target / 'AGENTS.md':
+                        self.assertIn('Keep this user text.\n', path.read_text(encoding='utf-8'))
+                    elif path == target / '.gitignore':
+                        self.assertIn(b'# User ignore rules\n/my-private-build/\n', path.read_bytes())
+                    else:
+                        self.assertEqual(contents, path.read_bytes(), path)
+                if version in latest:
+                    self.assertEqual(before_refs, git('show-ref', '--head'))
                 if bmad_mode == "bundled":
                     self.assertEqual("User BMAD custom content stays.\n", custom.read_text(encoding="utf-8"))
                 if bmad_mode == "external":
@@ -399,6 +419,8 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                 rolled_back, rollback_data = self.execute("rollback", target, data["transaction"])
                 self.assertEqual(0, rolled_back.returncode, rollback_data)
                 self.assertEqual(previous, self.snapshot(target))
+                if version in latest:
+                    self.assertEqual(before_refs, git('show-ref', '--head'))
                 restored = self.status(target, expected_version=version)
                 self.assertEqual(version, restored["version"])
                 self.assertEqual(source_wiki_version, restored["upstreamVersions"]["codebase-wiki"])
@@ -413,7 +435,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                                      (target / "_bmad/custom/external.md").read_text(encoding="utf-8"))
 
     def test_retired_engine_modifications_and_unowned_files_block_upgrade(self):
-        package, old_installer = self.assets_for_predecessor('1.9.0')
+        package, old_installer = zip_assets('1.9.0')
         for profile in ('group', 'repository'):
             for mutation in ('modified', 'unowned'):
                 with self.subTest(profile=profile, mutation=mutation):
@@ -439,7 +461,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                     self.assertEqual(before, self.snapshot(target))
 
     def test_user_modified_retired_router_is_preserved_and_upgrade_is_rejected(self):
-        package, old_installer = self.assets_for_predecessor('1.8.0')
+        package, old_installer = zip_assets('1.8.0')
         target = self.create_group(self.root / 'modified-router')
         legacy = subprocess.run([sys.executable, '-X', 'utf8', '-B',
             str(ROOT / 'test/release/frozen_installer_runner.py'), str(old_installer), 'install', str(package),
@@ -455,7 +477,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
         self.assertEqual(before, self.snapshot(target))
 
     def test_1_8_native_review_resume_survives_router_retirement(self):
-        package, old_installer = self.assets_for_predecessor('1.8.0')
+        package, old_installer = zip_assets('1.8.0')
         for profile in ('group', 'repository'):
             with self.subTest(profile=profile):
                 target = self.create_group(self.root / ('native-' + profile))
@@ -695,6 +717,8 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                     target.write_bytes(bundle.read(info))
         expected = json.loads((ROOT / "resources/offline-tools/manifest.json").read_text(encoding="utf-8"))
         for tree in (checkout, exported):
+            tracked_installer = tree / 'resources/workflow-kit-installer.py'
+            before = tracked_installer.read_bytes(), tracked_installer.stat().st_mtime_ns
             result = subprocess.run([sys.executable, "-X", "utf8", "-B", "scripts/build-workflow-kit.py"],
                                     cwd=tree, capture_output=True, text=True, encoding="utf-8", check=False)
             self.assertEqual(0, result.returncode, result.stderr or result.stdout)
@@ -702,6 +726,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
             self.assertEqual(expected["payloadSha256"], actual["payloadSha256"])
             self.assertEqual(expected["archiveSha256"], actual["archiveSha256"])
             self.assertEqual(expected["releaseZipSha256"], actual["releaseZipSha256"])
+            self.assertEqual(before, (tracked_installer.read_bytes(), tracked_installer.stat().st_mtime_ns))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -215,7 +215,8 @@ with patch.object(Path, "open", denied):
                 self.assertEqual(0, check['git_commands'])
                 if tool == 'release-reviewer':
                     self.assertEqual(['app.py'], check['remaining']['changes'])
-                    self.assertEqual({'config', 'db', 'ftp', 'sftp', 'redis', 'kafka', 'other'}, set(check['remaining']['dependencies']))
+                    self.assertEqual({'config', 'db', 'ftp', 'sftp', 'redis', 'kafka', 'other', 'api'},
+                                     set(check['remaining']['dependencies']))
                 selected = start.get('selected_repo', 'entry')
                 operations = [{'id': source, 'op': 'read', 'repo': selected, 'source': source, 'path': 'app.py',
                                'line_start': 1, 'line_end': 1} for source in ('base', 'head', 'merge-preview')]

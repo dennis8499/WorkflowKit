@@ -7,9 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 import workflow_kit_installer_test as harness
+from predecessors import fixtures
 
 
 class CommitReviewerIntegrationTests(unittest.TestCase):
@@ -86,7 +86,8 @@ class CommitReviewerIntegrationTests(unittest.TestCase):
                     self.assertEqual(before, self.git(repo, 'diff', '--cached', '--binary'))
 
     def test_official_140_upgrade_and_rollback_preserve_user_content_in_both_profiles(self):
-        fixture = harness.ROOT / 'test/fixtures/workflow-kit-1.4.0'
+        archive = fixtures.historical('1.4.0', 'workflow-kit.tar.xz')
+        installer = fixtures.historical('1.4.0', 'installer.py')
         for profile in ('group', 'repository'):
             with self.subTest(profile=profile):
                 base = self.root / profile
@@ -94,8 +95,8 @@ class CommitReviewerIntegrationTests(unittest.TestCase):
                 target = self.create_group(base, wiki='# Personal Wiki\n')
                 if profile == 'repository':
                     self.git(target, 'init', '-b', 'main')
-                with mock.patch.object(harness, 'INSTALLER', fixture / 'installer.py'):
-                    old, output = self.install(target, archive=fixture / 'workflow-kit.tar.xz', version='1.4.0', profile=profile)
+                old, output = self.install(target, archive=archive, version='1.4.0', profile=profile,
+                                           legacy_installer=installer)
                 self.assertEqual(0, old.returncode, output)
                 previous = (target / harness.MARKER).read_bytes()
                 updated, output = self.install(target, profile=profile)

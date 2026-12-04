@@ -1597,7 +1597,8 @@ export class ChromeVisualBrowser {
     getuid = typeof process.getuid === 'function' ? () => process.getuid() : null,
     spawnImpl = spawn,
     startupTimeoutMs = CHROME_STARTUP_TIMEOUT_MS,
-    shutdownTimeoutMs = platform === 'win32' ? 5000 : 1500,
+    // Windows can report process exit well after the DevTools pipe closes.
+    shutdownTimeoutMs = platform === 'win32' ? 30000 : 1500,
   } = {}) {
     this.#profile = createOwnedTempDirectory('archify-visual-check-profile-');
     this.profileRoot = this.#profile.path;

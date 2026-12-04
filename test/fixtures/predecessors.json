@@ -1,0 +1,134 @@
+{
+  "historical": {
+    "1.1.0": {
+      "installer.py": "e9514f79d96868c35f8d3446a188988d4b34b668d9ffbb9a2dd1257114691c26",
+      "workflow-kit.tar.xz": "c1f0cae0ba55227fa75f64a7bde1c057fd65ae71bd0a9d25b2f5214c0506939f"
+    },
+    "1.1.1": {
+      "installer.py": "c180547bae2ca234183e5e74a1e0862f24c2247f1712eb96d2b3cad110a9f5ce",
+      "workflow-kit.tar.xz": "e9b5de8d25e4c355da12996ccc040f1a63773460cc43c3abff715a7e118cc302"
+    },
+    "1.10.0": {
+      "gitlab-workspace-kit-1.10.0.zip": "7f746f98adc3ca58f31098f4d1fb73691ed80bfc8de69ccbdbb82d7ba27b486e",
+      "installer.py": "784ba4eac5cea09e52e2f8526b3007bcc42c8d0579816e9396fb37884e270339",
+      "workflow-kit.tar.xz": "0c1c7f1717c75e8da0bdfede03c80d027f9f645f04350214f0d793b9579a5fa7"
+    },
+    "1.11.0": {
+      "gitlab-workspace-kit-1.11.0.zip": "dc958bd90b785f5f7470572347ccedb56572038d46880e09bfea1a9e33493194",
+      "installer.py": "2abe93c478f6db3f72fd1072ee100cad52a1b9ce1a09cd84be08307f486f09a8",
+      "workflow-kit.tar.xz": "a4b56bc45bf0034ac81ba0e0457c79f55f01b13b181575b429dd13a07634b356"
+    },
+    "1.12.0": {
+      "gitlab-workspace-kit-1.12.0.zip": "da6ee75732fcfc752c32e4908ba15bd5955abda7a5d59c96c96abf8cd29487af",
+      "installer.py": "54865ea0b52eebc0e7e83c5d4a2ed08fce325db5f331a5eb8b565f2e9b1addee",
+      "workflow-kit.tar.xz": "d92cca6b17de607d951dd10e52ceaeed59991d17181501b11e9a0c4e37e9daa5"
+    },
+    "1.12.1": {
+      "gitlab-workspace-kit-1.12.1.zip": "1af4deb4bd2b2be4c534fc190c85a86b579df8de258e7a933702c3a225ed0d83",
+      "installer.py": "d398bb319896676c85929224817bd6bea7d08583780a8a2b5dbc21b9a8774ad0",
+      "workflow-kit.tar.xz": "13d6bb1b7f0e10f811b0ce4f434b445fdfcf97e25c4d91284f05a88f3684979e"
+    },
+    "1.12.2": {
+      "gitlab-workspace-kit-1.12.2.zip": "8f2e888ec0e0abc133fa3ebeee75bb23f7e1e07f7bfc6a55daf3dfb1af7162ae",
+      "installer.py": "0ee1210de1534b983c3f7365102580b20441f40d108ba0c52237735a4c7ec70e",
+      "workflow-kit.tar.xz": "cd3639612007381f16debfde3bc83414ef40cde70de63ab33334be3ef9bf9169"
+    },
+    "1.12.3": {
+      "gitlab-workspace-kit-1.12.3.zip": "3df28bf75c0ab696712b19ec984fd6bdea2aaff42d7160f6427c912ec61fcc17",
+      "installer.py": "b8c8614b60d1c0dacb0cee1ab77a110bff998b36147777ddd22d9e034ba4c81d",
+      "workflow-kit.tar.xz": "a1577fd77455d31f035cbab3736c027de919850048406020a883c6858fa35ab3"
+    },
+    "1.12.4": {
+      "gitlab-workspace-kit-1.12.4.zip": "fad6ba7e69c604329c0460735008a804b8ec37c634764a9704ffbdf830011346",
+      "installer.py": "8a23161d949c242ffb5ba12be1ee89906ad74e6b6083969c95b100ee08aa12cc",
+      "workflow-kit.tar.xz": "bd194da13099c21c423fb2e68cc75422fa54bd051798c6edc76f45447f2214c9"
+    },
+    "1.12.5": {
+      "gitlab-workspace-kit-1.12.5.zip": "e25c5b354665461adb8a0f13e79f15718b53d00eaf58f465c8f8eda7504e6e5b",
+      "installer.py": "4b84cf8183d7917282b6dadebed657f1f9643256d8a4a72c5fb6127754f9442b",
+      "workflow-kit.tar.xz": "eda751c24cbf542688a58b9629ea397fb8ab8972a6515eccd0ddcf047c578e8c"
+    },
+    "1.12.6": {
+      "gitlab-workspace-kit-1.12.6.zip": "56df4d77a2c188bbaddc87ffc6ecac0ed09290f9b96822166a6d94fc9ee9014c",
+      "installer.py": "6d4f85f176e9263855eb3fda5f36f90f8d66079c8353ceabe576636840194e96",
+      "workflow-kit.tar.xz": "744631455e14c363d29a9ac761ac13d1a2071b3f35b83d57af64cc4e3631821c"
+    },
+    "1.12.7": {
+      "gitlab-workspace-kit-1.12.7.zip": "f49c07200d856369dab9028daf4fbcbc20b8c55c4187126b29f45d094d6a3f2a",
+      "installer.py": "ea8700fd834fcd3e1c4b23153bca33a54c7eaf38faefe03c4f9c83f8be02c2dd",
+      "workflow-kit.tar.xz": "924caf353abc1bfc64d092bf6224ca9c23583a14301d9b14681b27bc1785c82e"
+    },
+    "1.12.8": {
+      "gitlab-workspace-kit-1.12.8.zip": "f7da60ad16579cc1065b0bc58303204dc221f8abcd43466a1405607437d286d6",
+      "installer.py": "98d4929e6ac9946dc48c1e66e8454e9a44a355cbe0d9d54fc802f50b4467c2d9",
+      "workflow-kit.tar.xz": "dd24b18e557ee84579d3757a7187d7fe409d7bd4e651618fbc1aad9d4e52b51e"
+    },
+    "1.13.0": {
+      "gitlab-workspace-kit-1.13.0.zip": "9efd5f12a28fb377526bdc6d3002591821163d028e4d2ad1e3d942add863e7f8",
+      "installer.py": "8537c6bbd5b7759c55e46bfe94ec9b14cc33c74f0a2c92ae84e035d1b7e8ac48",
+      "workflow-kit.tar.xz": "dbf96badecea8b0d42b26dcb159c74f49558432fe415cd8e54ff148159542ff6"
+    },
+    "1.2.0": {
+      "gitlab-workspace-kit-1.2.0.zip": "23212317c2a47dbe2f069d2a9de7dfdd531df7acdf3e801d6dc8471cb0cadf42",
+      "installer.py": "57205dd6212ac4414e3574911dbc059b46afd5290da0e1922d85375a77fce975",
+      "workflow-kit.tar.xz": "771f0de480a00b818b457bd3742b0ae2e5d75a0c52306ecf193128d0d1d6eb29"
+    },
+    "1.2.1": {
+      "gitlab-workspace-kit-1.2.1.zip": "4d3b8cebd64e6d816d87441203969962c3f6c76029829d7910829ea5b565425b",
+      "installer.py": "8de64a230d45685eec6931d4165cdbe24a2e713882736cd08a372aba1eb8f041",
+      "workflow-kit.tar.xz": "a49f5bb59ebaea3075709693cc291a6adeef243b9a3140e7d88567ce45cc6672"
+    },
+    "1.3.0": {
+      "gitlab-workspace-kit-1.3.0.zip": "9cb6ac96272e2183568a5d517b1b84dd23f5e230dd423082c876b865b04429c6",
+      "installer.py": "147b8427cc9738cde631be2415debb4b0062bc86a7d0913130cb6067acb93eec",
+      "workflow-kit.tar.xz": "3a21fcfe69529fead576c433781f8bc341da6b21b6b6cb1736d28cc1f058852a"
+    },
+    "1.3.3": {
+      "gitlab-workspace-kit-1.3.3.zip": "450b833b5f10d277237a3c852b6d9be3a896a282c9b46871d9e1c675901dd320",
+      "installer.py": "97b19f88aac3da7530c61bb3dc5136ad21385c3c2ad3e4ba014b675ea5fab436",
+      "workflow-kit.tar.xz": "4c3fabedcc4e21d2fca3a11d493ea287d89b3b2503ae59bc05bd73762f397bb5"
+    },
+    "1.3.5": {
+      "gitlab-workspace-kit-1.3.5.zip": "82b95180fd28c3ea85d3b9bb3393ffd62959ec5afc235c8f04ed79da97fb51c5",
+      "installer.py": "5dd67a8803e6a38a1294a556057e028c97c4ee1ad3aa72e6a37d1385308199a0",
+      "workflow-kit.tar.xz": "a4560bb156998619aa48815a9edc36d17a1166c84cbe1517b1814635d8cf4fdb"
+    },
+    "1.3.6": {
+      "gitlab-workspace-kit-1.3.6.zip": "d3454dac173ad20a07ed4f151951dc9e5f4e72ebd851ff677b57412ec9b1882d",
+      "installer.py": "f8d70b186abee2133f9bffebbf36d52d0280277ebce35fa9864ecc4dbbf3fcaa",
+      "workflow-kit.tar.xz": "6ce58857e1c004c25843208f0d2e58c2a95e673f4ec6a97b9a19e278c8ff7800"
+    },
+    "1.4.0": {
+      "gitlab-workspace-kit-1.4.0.zip": "5882604f46f5f87ce0912bf95f8d2cb45afb2e7e31e2c04ba9fe30bfce62c962",
+      "installer.py": "ed5ebf6a16d12b91d153270b6c57781f05a935d7d0a03895f5a6d644c7b5b6f4",
+      "workflow-kit.tar.xz": "5c297d31e7846aed3107881418585d186d8fb844af26fefe9fe44b9347df7675"
+    },
+    "1.5.0": {
+      "gitlab-workspace-kit-1.5.0.zip": "2de59b1433e0ff0a347358aa9d823d891dac444a487ad44580d12d58cde909ea",
+      "installer.py": "abac5318434c07a84705e74262ba9bd7826e0ea1acc6e82b7f1bb1e787e6bcae",
+      "workflow-kit.tar.xz": "85b5bec7337e48eb535dcbc99a01766096fac80da918a443c5160b291c22513f"
+    },
+    "1.6.0": {
+      "gitlab-workspace-kit-1.6.0.zip": "a00104d22f21d8e7dfc9e7204d7000ac4d073c5b674c5a6244c00a3cc4074fa9",
+      "installer.py": "a6d35bd64ad660360306a159574fe5a052fa22f7d53463630bb575b1c96dc48f",
+      "workflow-kit.tar.xz": "0ada619d872581c0c5cd62af5055fefd3695fe19cd5d1d6735a50b0335919248"
+    },
+    "1.8.0": {
+      "gitlab-workspace-kit-1.8.0.zip": "fe14a447a959ea06641920cb62e103d03219dfe329b5d4e8d7044e59db6e3cef",
+      "installer.py": "f0c93f6716e709cb40ef74945043032d5216a7f3259deba65b94ba1e34891354",
+      "workflow-kit.tar.xz": "665a471f2fb972ce43c50fc1099c46e67247b69bc4f2f3706ffbf44dd22791f1"
+    },
+    "1.9.0": {
+      "gitlab-workspace-kit-1.9.0.zip": "17b494722f8e268369e471ffb8a58db995bc5894cd09d73fe01e1501f2b809c4",
+      "installer.py": "6e05819359887cf60a1c5e4c215ec382af7d65dd2b40e52a857cba05caf07642",
+      "workflow-kit.tar.xz": "32ddfec679f47c255cb367113a5dc666143e839f8231df7299aa4eeabcb3c087"
+    }
+  },
+  "historicalCommit": "9b61c56455f2def77d579c51983c252dae9815a5",
+  "official": {},
+  "rebuild": {
+    "1.13.1": "9b61c56455f2def77d579c51983c252dae9815a5",
+    "1.3.4": "d3960e7d4cbc6aa836bb0b8e180a31744eae6786"
+  },
+  "schema": "workflowkit-test-predecessors/v1"
+}

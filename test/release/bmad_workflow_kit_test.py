@@ -14,9 +14,10 @@ import unittest
 import zipfile
 
 import workflow_kit_installer_test as harness
+from predecessors import fixtures
 
 ROOT = harness.ROOT
-spec = importlib.util.spec_from_file_location("bmad_workflow_installer", ROOT / "resources/workflow-kit-installer.py")
+spec = importlib.util.spec_from_file_location("bmad_workflow_installer", harness.INSTALLER)
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 EXTERNAL_SKILLS = tuple(name for name in harness.SKILLS if not name.startswith("bmad-"))
@@ -274,8 +275,8 @@ class BmadWorkflowKitTests(unittest.TestCase):
                 root = self.target("legacy " + version)
                 self.write_external(root)
                 before = bmad_bytes(root)
-                old_archive = ROOT / f"test/fixtures/workflow-kit-{version}/workflow-kit.tar.xz"
-                old_installer = ROOT / f"test/fixtures/workflow-kit-{version}/installer.py"
+                old_archive = fixtures.historical(version, "workflow-kit.tar.xz")
+                old_installer = fixtures.historical(version, "installer.py")
                 command = [
                     sys.executable, "-X", "utf8", "-B", str(runner), str(old_installer),
                     "install", str(old_archive), str(root), version, "bundled", "--format", "tar.xz",
@@ -293,8 +294,8 @@ class BmadWorkflowKitTests(unittest.TestCase):
     def test_1_1_baseline_without_external_bmad_upgrades_to_the_bundle(self):
         version = "1.1.1"
         root = self.target("upgrade default bundle")
-        old_archive = ROOT / f"test/fixtures/workflow-kit-{version}/workflow-kit.tar.xz"
-        old_installer = ROOT / f"test/fixtures/workflow-kit-{version}/installer.py"
+        old_archive = fixtures.historical(version, "workflow-kit.tar.xz")
+        old_installer = fixtures.historical(version, "installer.py")
         command = [
             sys.executable, "-X", "utf8", "-B", str(ROOT / "test/release/frozen_installer_runner.py"),
             str(old_installer), "install", str(old_archive), str(root), version, "bundled", "--format", "tar.xz",

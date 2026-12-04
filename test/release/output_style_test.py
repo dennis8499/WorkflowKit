@@ -18,6 +18,8 @@ spec.loader.exec_module(builder)
 
 class OutputStylePackageTests(unittest.TestCase):
     def test_both_generated_profiles_keep_workflow_style_loading_explicit(self):
+        profile_policy = (builder.PROFILE / "profile.md").read_text(encoding="utf-8")
+        self.assertIn("Load `output-style` only when the user explicitly requests or selects it.", profile_policy)
         files = {}
         for source in builder.PINNED_SOURCES:
             if source["id"] not in ("codebase-wiki", "merge-reviewer", "release-reviewer"):
@@ -35,12 +37,16 @@ class OutputStylePackageTests(unittest.TestCase):
         policies = ("codebase-wiki/SKILL.md", "merge-reviewer/SKILL.md",
                     "merge-reviewer/references/report-style.md", "release-reviewer/references/report-style.md")
         for profile, payload in (("group", files), ("repository", repository)):
+            instructions = (builder.PROFILE / f"{profile}-instructions.md").read_text(encoding="utf-8")
+            self.assertIn(".agents/gitlab-workspace-kit/profile.md", instructions)
             for policy in policies:
                 with self.subTest(profile=profile, policy=policy):
                     text = payload["payload/.agents/skills/" + policy].decode("utf-8")
                     self.assertNotIn("$output-style", text)
                     self.assertNotIn("output-style/SKILL.md", text)
-                    self.assertRegex(text, r"explicitly requests or selects|只有使用者明確要求或選取")
+                    for line in text.splitlines():
+                        if not line.lstrip().startswith("#") and re.search(r"\boutput[- ]style\b", line, re.I):
+                            self.assertRegex(line, r"(?i)when the user selects|explicitly requests or selects|使用者明確")
 
     def test_packaged_style_requires_explicit_selection_and_preserves_manual_invocation(self):
         resources = builder.kit_skill_files()

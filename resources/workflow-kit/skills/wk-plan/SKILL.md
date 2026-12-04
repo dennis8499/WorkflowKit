@@ -1,10 +1,10 @@
 ---
 name: wk-plan
-description: WorkflowKit /plan 用於構想、研究、需求、架構與 Story 規劃，依目前資料選下一個原生流程。
+description: Plan a WorkflowKit change with BMAD for research, product requirements, UX, architecture or Stories.
 ---
 
-# /plan — 規劃需求與 Story
+# Plan a change
 
-Choose only the next needed capability: idea exploration → brainstorming or forge-idea; an evidence question → deep-recon; product concept → product-brief or prfaq; unclear product requirements → prd; existing material → spec; user interaction → ux; agreed requirements → architecture; multiple deliverables → create-epics-and-stories, then sprint-planning when tracking is needed; changed direction → correct-course; deeper elicitation → advanced-elicitation. Do not run this entire sequence for a small change.
+Choose the next deliverable. Use `bmad-brainstorming` or `bmad-forge-idea` for ideas, `bmad-deep-recon` for an evidence question, `bmad-product-brief` or `bmad-prfaq` for a concept, `bmad-prd` for unresolved product requirements, and `bmad-spec` for existing material. Use `bmad-ux` for interaction, `bmad-architecture` for agreed requirements, and `bmad-create-epics-and-stories` for multiple deliverables. Use `bmad-sprint-planning` to track Stories, `bmad-correct-course` for changed direction or `bmad-advanced-elicitation` for deeper elicitation.
 
-Follow the [shared BMAD execution rules](../../gitlab-workspace-kit/references/bmad-execution.md) for the selected stage, helper runner and handoff.
+For example, turn existing notes into a spec first. Stop after the selected stage's artifact and completion check. Follow [BMAD execution](../../gitlab-workspace-kit/references/bmad-execution.md).

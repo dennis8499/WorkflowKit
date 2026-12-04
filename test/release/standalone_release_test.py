@@ -1,10 +1,12 @@
 from pathlib import Path
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,6 +14,34 @@ VERSION = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
 
 
 class StandaloneReleaseTests(unittest.TestCase):
+    def test_invalid_repository_payload_keeps_previous_build_outputs(self):
+        spec = importlib.util.spec_from_file_location('standalone_test_builder', ROOT / 'scripts/build-workflow-kit.py')
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        with tempfile.TemporaryDirectory(prefix='wk-build-output-') as temporary:
+            root = Path(temporary)
+            previous = root / f'gitlab-workspace-kit-{VERSION}.zip'
+            previous.write_bytes(b'previous validated ZIP')
+            manifest = {}
+
+            def render(expected, _files):
+                manifest.update(expected)
+                return b'new installer'
+
+            def produce(_entries, destination):
+                destination.write_bytes(b'staged content')
+
+            def hashes(_path, _root, part):
+                return manifest['files'] if part == 'payload' else {}
+
+            with mock.patch.multiple(builder, DIST=root, OUTPUT=root, render_installer=render,
+                                     make_zip=produce, make_tar_xz=produce,
+                                     _payload_hashes_from_zip=hashes, _payload_hashes_from_archive=hashes):
+                with self.assertRaisesRegex(ValueError, 'repository-payload'):
+                    builder.build()
+            self.assertEqual(b'previous validated ZIP', previous.read_bytes())
+            self.assertFalse((root / 'release.json').exists())
+
     def test_unpacked_release_installs_without_extension_or_original_archive(self):
         with tempfile.TemporaryDirectory(prefix='wk-standalone-') as temporary:
             directory = Path(temporary)

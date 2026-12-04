@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -241,6 +242,40 @@ class ProofTests(unittest.TestCase):
             archive.writestr(filename, data)
         self.assertEqual(ci.unpack_artifact(output.getvalue()), {filename: data})
         ci.validate_checksums({filename: data, "SHA256SUMS": f"{ci.digest(data)}  {filename}\n".encode()})
+
+
+class WorkflowKitSourceProofTests(unittest.TestCase):
+    def test_formal_tag_requires_official_candidate_promotion(self):
+        root = Path(__file__).resolve().parents[1]
+        baseline = '9b61c56455f2def77d579c51983c252dae9815a5'
+        snapshot_path = 'resources/offline-tools/source-snapshots.json'
+
+        def committed(_root, path):
+            return subprocess.check_output(['git', 'show', f'{baseline}:{path}'], cwd=root)
+
+        older = json.loads(committed(root, snapshot_path))
+        with mock.patch.object(ci, 'git_blob', side_effect=committed):
+            ci.require_formal_workflowkit_sources(root)
+        older['sources']['merge-reviewer']['sourceKind'] = 'local-candidate'
+        with mock.patch.object(ci, 'git_blob', side_effect=lambda _, path:
+                               json.dumps(older).encode() if path == snapshot_path else committed(root, path)):
+            with self.assertRaisesRegex(ci.ProofError, 'promote the candidate'):
+                ci.require_formal_workflowkit_sources(root)
+
+    def test_release_proof_rejects_uncommitted_installer_bytes(self):
+        with tempfile.TemporaryDirectory(prefix='wk-proof-') as temporary:
+            root = Path(temporary)
+            dist = root / 'dist'
+            dist.mkdir()
+            installer = dist / 'workflowkit-installer-1.0.0.py'
+            installer.write_bytes(b'new installer')
+            with mock.patch.object(ci, 'git_blob', return_value=b'committed installer'):
+                with self.assertRaisesRegex(ci.ProofError, 'differs from committed'):
+                    ci.require_committed_workflowkit_installer(root, '1.0.0')
+                installer.write_bytes(b'committed installer')
+                with zipfile.ZipFile(dist / 'gitlab-workspace-kit-1.0.0.zip', 'w') as archive:
+                    archive.writestr('workflow-kit/install.py', b'committed installer')
+                ci.require_committed_workflowkit_installer(root, '1.0.0')
 
 
 class PublicationTests(unittest.TestCase):

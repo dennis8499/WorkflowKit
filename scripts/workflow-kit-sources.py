@@ -7,9 +7,13 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import pprint
+import re
+import stat
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -59,7 +63,7 @@ def load_module(name: str, path: Path):
     return module
 
 
-def local_entries(tool: str) -> tuple[str, dict[str, bytes]]:
+def local_entries(tool: str, repo: Path | None = None) -> tuple[str, dict[str, bytes]]:
     if tool == 'bmad-method':
         metadata = json.loads((ROOT / 'resources/bmad/source.json').read_text(encoding='utf-8'))
         candidates = (ROOT.parent / REPOS[tool], ROOT / '.tmp' / f"bmad-method-v{metadata['version']}")
@@ -84,7 +88,7 @@ def local_entries(tool: str) -> tuple[str, dict[str, bytes]]:
                        for info in archive.infolist() if not info.is_dir() and
                        info.filename.startswith(f"{metadata['codexArchive'][:-4]}/")}
         return metadata['version'], payload
-    repo = ROOT.parent / REPOS[tool]
+    repo = repo if repo is not None else ROOT.parent / REPOS[tool]
     if tool == 'codebase-wiki':
         release = load_module('wiki_release_sources', repo / 'tools/release.py')
         version = release.read_version(repo)
@@ -115,8 +119,12 @@ def git_info(repo: Path) -> dict:
     return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain'))}
 
 
-def archive_entries(record: dict) -> dict[str, bytes]:
-    archive_path = ROOT / 'resources/offline-tools/sources' / record['filename']
+def archive_entries(record: dict, archive_path: Path | None = None) -> dict[str, bytes]:
+    name = record['filename']
+    if not re.fullmatch(r'[a-z0-9][a-z0-9.-]*\.zip', name):
+        raise ValueError(f'Invalid pinned archive name: {name}')
+    if archive_path is None:
+        archive_path = ROOT / 'resources/offline-tools/sources' / name
     if digest(archive_path.read_bytes()) != record['archiveSha256']:
         raise ValueError(f'Pinned source hash changed: {archive_path.name}')
     prefix = record['entryRoot'] + '/' if record['entryRoot'] else ''
@@ -170,28 +178,59 @@ def verify_bmad_source(record: dict) -> dict[str, str]:
             'sourceTreeSha256': metadata['sourceTreeSha256'], 'lockfileSha256': metadata['lockfileSha256']}
 
 
-def check(compare_local: bool = True) -> dict:
-    snapshot = json.loads(SNAPSHOTS.read_text(encoding='utf-8'))
-    tree = ast.parse((ROOT / 'scripts/build-workflow-kit.py').read_text(encoding='utf-8'))
-    pins = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+def workspace_files(root: Path) -> dict[str, str]:
+    files = {}
+    for path in sorted((root / 'resources/workflow-kit').rglob('*')):
+        if path.is_symlink():
+            raise ValueError(f'Workspace overlay or profile contains a link: {path}')
+        if path.is_file() and '__pycache__' not in path.parts and path.suffix not in ('.pyc', '.pyo', '.zip'):
+            files[path.relative_to(root).as_posix()] = digest(path.read_bytes())
+    return files
+
+
+def pin_assignment(tree: ast.Module) -> ast.Assign:
+    return next(node for node in tree.body if isinstance(node, ast.Assign)
                 and any(isinstance(target, ast.Name) and target.id == 'PINNED_SOURCES' for target in node.targets))
-    pins = {pin['id']: pin for pin in pins}
+
+
+def candidate_filename(tool: str, version: str, commit: str) -> str:
+    basename = 'codebase-llm-wiki-codex' if tool == 'codebase-wiki' else tool
+    return f'{basename}-{version}-candidate-{commit[:12]}.zip'
+
+
+def check_snapshot(snapshot: dict, tree: ast.Module, compare_local: bool, staged: dict[str, Path]) -> dict:
+    pins = {pin['id']: pin for pin in ast.literal_eval(pin_assignment(tree).value)}
+    if set(pins) != set(REPOS) or set(pins) != set(snapshot['sources']):
+        raise ValueError('Source snapshot inventory differs from the required builder pins')
     capabilities = builder_capabilities(tree)
     if snapshot.get('capabilities') != {'group': capabilities, 'repository': capabilities}:
         raise ValueError('Builder capabilities differ from the reviewed feature inventory')
+    actual_files = workspace_files(ROOT)
+    expected_files = snapshot.get('workspaceFiles', {})
+    if actual_files != expected_files:
+        changed = sorted(name for name in actual_files.keys() | expected_files.keys()
+                         if actual_files.get(name) != expected_files.get(name))
+        raise ValueError(f'Workspace overlay or profile drift: {changed}')
     results = []
     for tool, record in snapshot['sources'].items():
-        archived = archive_entries(record)
+        pin = pins[tool]
+        if (pin['version'], pin['sha256'], pin['filename']) != (record['version'], record['archiveSha256'], record['filename']):
+            raise ValueError(f'{tool}: builder pins differ from reviewed source snapshot')
+        if record.get('sourceKind') == 'local-candidate':
+            commit = record['commit']
+            if (not re.fullmatch(r'[0-9a-f]{40}', commit) or record['dirty'] is not False
+                    or record['filename'] != candidate_filename(tool, pin['version'], commit)
+                    or pin['asset'] != record['filename']):
+                raise ValueError(f'{tool}: candidate archive identity differs from its pinned commit')
+        archived = archive_entries(record, staged.get(tool))
         hashes = {name: digest(data) for name, data in sorted(archived.items())}
         if hashes != record['files']:
             raise ValueError(f'{tool}: archive payload differs from frozen source snapshot')
         if digest(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()) != record['treeSha256']:
             raise ValueError(f'{tool}: source tree digest differs')
         bmad_metadata = verify_bmad_source(record) if tool == 'bmad-method' else {}
-        if tool == 'bmad-method' and any(record.get(key) != value for key, value in bmad_metadata.items()):
+        if any(record.get(key) != value for key, value in bmad_metadata.items()):
             raise ValueError('BMAD source archive, source tree or package lockfile differs from the snapshot')
-        if (pins[tool]['version'], pins[tool]['sha256'], pins[tool]['filename']) != (record['version'], record['archiveSha256'], record['filename']):
-            raise ValueError(f'{tool}: builder pins differ from reviewed source snapshot')
         if compare_local:
             version, local = local_entries(tool)
             differences = sorted(name for name in set(local) | set(archived) if local.get(name) != archived.get(name))
@@ -200,93 +239,161 @@ def check(compare_local: bool = True) -> dict:
         results.append({'tool': tool, 'version': record['version'], 'files': len(hashes),
                         'sourceDirty': record['dirty'], 'archiveSha256': record['archiveSha256'],
                         **bmad_metadata, 'status': 'PASS'})
-    for name, expected in snapshot.get('workspaceFiles', {}).items():
-        if digest((ROOT / name).read_bytes()) != expected:
-            raise ValueError(f'Workspace overlay or profile drift: {name}')
     return {'ok': True, 'schema': 'GitLabWorkspaceSourceCheck/v1', 'localCompared': compare_local, 'sources': results,
-            'workspaceFilesChecked': len(snapshot.get('workspaceFiles', {})), 'capabilities': snapshot['capabilities']}
+            'workspaceFilesChecked': len(actual_files), 'capabilities': snapshot['capabilities']}
 
 
-def freeze(selected_tools: list[str] | None = None) -> dict:
-    builder = load_module('kit_sources_builder', ROOT / 'scripts/build-workflow-kit.py')
-    selected = set(selected_tools or REPOS)
+def check(compare_local: bool = True) -> dict:
+    snapshot = json.loads(SNAPSHOTS.read_text(encoding='utf-8'))
+    tree = ast.parse((ROOT / 'scripts/build-workflow-kit.py').read_text(encoding='utf-8'))
+    return check_snapshot(snapshot, tree, compare_local, {})
+
+
+def candidate_entries(tool: str, commit: str, destination: Path, checked_path) -> tuple[str, dict[str, bytes]]:
+    repo = ROOT.parent / REPOS[tool]
+    git = ['git', '--no-replace-objects', '-C', str(repo)]
+    environment = dict(os.environ, GIT_NO_LAZY_FETCH='1')
+    resolved = subprocess.check_output([*git, 'rev-parse', '--quiet', '--verify', f'{commit}^{{commit}}'],
+                                       env=environment, text=True).strip()
+    if resolved != commit:
+        raise ValueError(f'{tool}: candidate must identify a commit in the local repository')
+    exported = destination.with_suffix('.zip')
+    subprocess.run([*git, 'archive', '--format=zip', f'--output={exported}', commit],
+                   env=environment, check=True)
+    destination.mkdir()
+    with zipfile.ZipFile(exported) as archive:
+        for member in archive.infolist():
+            relative = checked_path(member.filename.removesuffix('/'))
+            if stat.S_ISLNK(member.external_attr >> 16):
+                raise ValueError(f'{tool}: link in candidate source: {relative}')
+        archive.extractall(destination)
+    return local_entries(tool, destination)
+
+
+def freeze(selected_tools: list[str] | None = None, *, candidates: dict[str, str] | None = None) -> dict:
+    candidates = candidates or {}
+    if candidates and (selected_tools or 'bmad-method' in candidates
+                       or any(not re.fullmatch(r'[0-9a-f]{40}', sha) for sha in candidates.values())):
+        raise ValueError('Candidate freezing requires a full commit SHA for each explicitly selected local Skill')
+    selected = set(candidates or selected_tools or REPOS)
     if selected - REPOS.keys():
         raise ValueError('Unknown upstream source selection')
-    previous = json.loads(SNAPSHOTS.read_text(encoding='utf-8')) if SNAPSHOTS.exists() else {}
-    records = dict(previous.get('sources', {})) if selected_tools else {}
-    pins = {record['id']: record for record in builder.PINNED_SOURCES}
-    for tool, repo_name in REPOS.items():
-        if tool not in selected:
-            if tool not in records:
-                raise ValueError(f'Unselected source has no frozen snapshot: {tool}')
-            archive_entries(records[tool])
-            continue
-        version, entries = local_entries(tool)
-        pin = pins[tool]
-        filename = pin['filename'] if pin['version'] == version else (
-            f'codebase-llm-wiki-codex-{version}.zip' if tool == 'codebase-wiki' else f'{tool}-{version}.zip')
-        prefix = archive_root(tool, version, pin) or tool
-        archive = ROOT / 'resources/offline-tools/sources' / filename
-        # Keep an existing archive byte-for-byte when its reviewed contents match.
-        same = False
-        if archive.is_file():
-            with zipfile.ZipFile(archive) as stream:
-                raw_prefix = prefix + '/' if prefix else ''
-                existing = {info.filename[len(raw_prefix):]: stream.read(info) for info in stream.infolist()
-                            if not info.is_dir() and info.filename.startswith(raw_prefix)}
-                same = existing == entries
-        if not same:
-            builder.make_zip({(prefix + '/' if prefix else '') + name: data for name, data in entries.items()}, archive)
-        hashes = {name: digest(data) for name, data in sorted(entries.items())}
-        repo = next((candidate for candidate in (ROOT.parent / repo_name, ROOT / '.tmp' / f"bmad-method-v{version}")
-                     if candidate.is_dir()), ROOT.parent / repo_name)
-        provenance = verify_bmad_source({'commit': 'bab9082c3e884e0d72c759bcd1a6d90bcc01be84',
-                                        'version': version, 'filename': filename,
-                                        'archiveSha256': digest(archive.read_bytes())}) if tool == 'bmad-method' else {}
-        payload_sha = digest(json.dumps(
-            [[name, hashes[name]] for name in sorted(hashes, key=lambda value: value.encode('utf-8'))],
-            ensure_ascii=False, separators=(',', ':')).encode('utf-8')) if tool == 'release-reviewer' else None
-        records[tool] = {'repository': repo_name, 'version': version, 'filename': filename, 'entryRoot': prefix,
-                         'sourceKind': 'official-cli-snapshot' if tool == 'bmad-method' else 'local-snapshot',
-                         **git_info(repo), 'archiveSha256': digest(archive.read_bytes()), **provenance,
-                         'treeSha256': digest(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()),
-                         **({'payloadSha256': payload_sha} if payload_sha else {}), 'files': hashes}
-        pin.update(version=version, filename=filename, sha256=records[tool]['archiveSha256'],
-                   asset='codebase-llm-wiki-codex.zip' if tool == 'codebase-wiki' else filename)
-        if payload_sha:
-            pin['payload_sha256'] = payload_sha
-        if tool == 'codebase-wiki':
-            pin['root'] = prefix
     builder_path = ROOT / 'scripts/build-workflow-kit.py'
-    source = builder_path.read_text(encoding='utf-8')
-    lines = source.splitlines(keepends=True)
-    assignment = next(node for node in ast.parse(source).body if isinstance(node, ast.Assign)
-                      and any(isinstance(target, ast.Name) and target.id == 'PINNED_SOURCES' for target in node.targets))
-    lines[assignment.lineno - 1:assignment.end_lineno] = [
-        'PINNED_SOURCES = ' + pprint.pformat(tuple(pins.values()), width=110, sort_dicts=False) + '\n']
-    builder_path.write_text(''.join(lines), encoding='utf-8', newline='')
-    workspace_files = {path.relative_to(ROOT).as_posix(): digest(path.read_bytes())
-                       for path in sorted((ROOT / 'resources/workflow-kit').rglob('*'))
-                       if path.is_file() and '__pycache__' not in path.parts and path.suffix not in ('.pyc', '.pyo', '.zip')}
-    capabilities = builder_capabilities(ast.parse((ROOT / 'scripts/build-workflow-kit.py').read_text(encoding='utf-8')))
-    SNAPSHOTS.write_bytes((json.dumps({'schema': 'GitLabWorkspaceSourceSnapshots/v1', 'sources': records, 'workspaceFiles': workspace_files,
-                                     'capabilities': {'group': capabilities, 'repository': capabilities}},
-                                    ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8'))
-    # A scoped freeze preserves unselected archives; comparing their unrelated
-    # live checkouts is a separate explicit source-drift check.
-    return check(compare_local=selected_tools is None)
+    builder = load_module('kit_sources_builder', builder_path)
+    previous = json.loads(SNAPSHOTS.read_text(encoding='utf-8')) if SNAPSHOTS.exists() else {}
+    records = dict(previous.get('sources', {}))
+    pins = {record['id']: dict(record) for record in builder.PINNED_SOURCES}
+    archive_dir = ROOT / 'resources/offline-tools/sources'
+    with tempfile.TemporaryDirectory(prefix='.source-freeze-', dir=archive_dir) as temporary:
+        stage = Path(temporary)
+        staged = {}
+        for tool, repo_name in REPOS.items():
+            if tool not in selected:
+                if tool not in records:
+                    raise ValueError(f'Unselected source has no frozen snapshot: {tool}')
+                continue
+            commit = candidates.get(tool)
+            if commit:
+                with tempfile.TemporaryDirectory(prefix='wk-src-') as checkout:
+                    version, entries = candidate_entries(tool, commit, Path(checkout) / 'source', builder.checked_path)
+            else:
+                version, entries = local_entries(tool)
+            pin = pins[tool]
+            previous_record = records.get(tool)
+            protected = previous_record and (previous_record['sourceKind'] == 'local-candidate' or
+                                             (previous_record['sourceKind'] == 'official-release'
+                                              and version == previous_record['version']))
+            if protected and not commit:
+                if version != previous_record['version'] or archive_entries(previous_record) != entries:
+                    raise ValueError(f"{tool}: existing {previous_record['version']} is frozen. Use --candidate-source TOOL=SHA.")
+                continue
+            if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+                raise ValueError(f'{tool}: invalid source version {version!r}')
+            if commit:
+                filename = candidate_filename(tool, version, commit)
+                if previous_record and previous_record['filename'] == filename and previous_record['commit'] != commit:
+                    raise ValueError(f'{tool}: candidate filename is already bound to another commit')
+            elif pin['version'] == version:
+                filename = pin['filename']
+            else:
+                filename = (f'codebase-llm-wiki-codex-{version}.zip' if tool == 'codebase-wiki'
+                            else f'{tool}-{version}.zip')
+            prefix = archive_root(tool, version, pin) or tool
+            archive = archive_dir / filename
+            source = archive
+            matches = False
+            if archive.exists():
+                matches = archive_entries({'filename': filename, 'entryRoot': prefix,
+                                           'archiveSha256': digest(archive.read_bytes())}) == entries
+                if not matches:
+                    raise ValueError(f'{tool}: existing source archive conflicts with {filename}. '
+                                     'Use --candidate-source TOOL=SHA for different contents.')
+            if not matches:
+                source = stage / filename
+                builder.make_zip({f'{prefix}/{name}': data for name, data in entries.items()}, source)
+                staged[tool] = source
+
+            archive_sha = digest(source.read_bytes())
+            hashes = {name: digest(data) for name, data in sorted(entries.items())}
+            if commit:
+                identity = {'commit': commit, 'dirty': False}
+                kind = 'local-candidate'
+            else:
+                repo = next((path for path in (ROOT.parent / repo_name, ROOT / '.tmp' / f"bmad-method-v{version}")
+                             if path.is_dir()), ROOT.parent / repo_name)
+                identity = git_info(repo)
+                kind = 'official-cli-snapshot' if tool == 'bmad-method' else 'local-snapshot'
+            record = {'repository': repo_name, 'version': version, 'filename': filename, 'entryRoot': prefix,
+                      'sourceKind': kind, **identity, 'archiveSha256': archive_sha,
+                      'treeSha256': digest(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()),
+                      'files': hashes}
+            records[tool] = record
+            asset = 'codebase-llm-wiki-codex.zip' if tool == 'codebase-wiki' and not commit else filename
+            pin.update(version=version, filename=filename, sha256=archive_sha, asset=asset)
+            if tool == 'bmad-method':
+                record.update(verify_bmad_source(record))
+            if tool == 'release-reviewer':
+                rows = [[name, hashes[name]] for name in sorted(hashes, key=lambda value: value.encode('utf-8'))]
+                payload_sha = digest(json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+                record['payloadSha256'] = payload_sha
+                pin['payload_sha256'] = payload_sha
+            if tool == 'codebase-wiki':
+                pin['root'] = prefix
+
+        source_text = builder_path.read_text(encoding='utf-8')
+        assignment = pin_assignment(ast.parse(source_text))
+        lines = source_text.splitlines(keepends=True)
+        lines[assignment.lineno - 1:assignment.end_lineno] = [
+            'PINNED_SOURCES = ' + pprint.pformat(tuple(pins.values()), width=110, sort_dicts=False) + '\n']
+        updated_builder = ''.join(lines)
+        tree = ast.parse(updated_builder)
+        capabilities = builder_capabilities(tree)
+        snapshot = {'schema': 'GitLabWorkspaceSourceSnapshots/v1', 'sources': records,
+                    'workspaceFiles': workspace_files(ROOT),
+                    'capabilities': {'group': capabilities, 'repository': capabilities}}
+        result = check_snapshot(snapshot, tree, not selected_tools and not candidates, staged)
+        for tool, staged_path in staged.items():
+            os.replace(staged_path, archive_dir / records[tool]['filename'])
+        if updated_builder != source_text:
+            builder.atomic_write(builder_path, updated_builder.encode('utf-8'))
+        snapshot_bytes = (json.dumps(snapshot, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8')
+        if not SNAPSHOTS.exists() or SNAPSHOTS.read_bytes() != snapshot_bytes:
+            builder.atomic_write(SNAPSHOTS, snapshot_bytes)
+        return result
 
 
 def freeze_workspace() -> dict:
     """Snapshot kit-owned changes while preserving every reviewed upstream pin."""
+    builder_path = ROOT / 'scripts/build-workflow-kit.py'
+    tree = ast.parse(builder_path.read_text(encoding='utf-8'))
     snapshot = json.loads(SNAPSHOTS.read_text(encoding='utf-8'))
-    snapshot['workspaceFiles'] = {path.relative_to(ROOT).as_posix(): digest(path.read_bytes())
-        for path in sorted((ROOT / 'resources/workflow-kit').rglob('*'))
-        if path.is_file() and '__pycache__' not in path.parts and path.suffix not in ('.pyc', '.pyo', '.zip')}
-    capabilities = builder_capabilities(ast.parse((ROOT / 'scripts/build-workflow-kit.py').read_text(encoding='utf-8')))
+    snapshot['workspaceFiles'] = workspace_files(ROOT)
+    capabilities = builder_capabilities(tree)
     snapshot['capabilities'] = {'group': capabilities, 'repository': capabilities}
-    SNAPSHOTS.write_text(json.dumps(snapshot, ensure_ascii=False, sort_keys=True, indent=2) + '\n', encoding='utf-8', newline='')
-    return check(compare_local=False)
+    result = check_snapshot(snapshot, tree, False, {})
+    builder = load_module('kit_sources_builder', builder_path)
+    builder.atomic_write(SNAPSHOTS, (json.dumps(snapshot, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8'))
+    return result
 
 
 if __name__ == '__main__':
@@ -294,14 +401,29 @@ if __name__ == '__main__':
     parser.add_argument('--freeze', action='store_true', help='Explicitly snapshot reviewed sibling sources.')
     parser.add_argument('--freeze-workspace', action='store_true', help='Snapshot kit-owned changes without changing upstream sources.')
     parser.add_argument('--tool', action='append', choices=tuple(REPOS), help='Freeze only these reviewed upstreams; preserve all other frozen source records and archives.')
+    parser.add_argument('--candidate-source', action='append', default=[], metavar='TOOL=SHA',
+                        help='Freeze an exact local commit under a distinct candidate archive name.')
     parser.add_argument('--archives-only', action='store_true', help='Verify fixed archives without sibling repositories (CI).')
     args = parser.parse_args()
     if args.tool and not args.freeze:
         parser.error('--tool requires --freeze')
-    if args.freeze_workspace and (args.freeze or args.tool):
-        parser.error('--freeze-workspace cannot be combined with --freeze or --tool')
+    if args.candidate_source and (not args.freeze or args.tool):
+        parser.error('--candidate-source requires --freeze and selects its own tools')
+    if args.freeze_workspace and args.freeze:
+        parser.error('--freeze-workspace cannot be combined with --freeze')
+    candidates = {}
+    for source in args.candidate_source:
+        tool, _, commit = source.partition('=')
+        if tool in candidates or tool not in REPOS or not commit:
+            parser.error(f'Expected a single TOOL=SHA per candidate: {source}')
+        candidates[tool] = commit
     try:
-        result = freeze_workspace() if args.freeze_workspace else freeze(args.tool) if args.freeze else check(not args.archives_only)
+        if args.freeze_workspace:
+            result = freeze_workspace()
+        elif args.freeze:
+            result = freeze(args.tool, candidates=candidates)
+        else:
+            result = check(not args.archives_only)
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         print(json.dumps({'ok': False, 'error': str(error)}, ensure_ascii=False))

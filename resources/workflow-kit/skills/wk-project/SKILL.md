@@ -1,10 +1,10 @@
 ---
 name: wk-project
-description: WorkflowKit /project 用於專案規則、設定、繼續既有工作與查看進度。
+description: Resume WorkflowKit work, check BMAD progress, or adjust project guidance and settings.
 ---
 
-# /project — 專案規則與進度
+# Maintain a project
 
-Choose project-context for verified agent guidance, customize for persistent workflow settings, party-mode for requested multi-role discussion, sprint-planning status for Sprint progress, help for next-step guidance. Resume an existing record with the capability that created it and its exact Story/file identity. Project-rule changes are a proposed diff; apply them to the original Group/Repo only after the user confirms that diff.
+Choose `bmad-project-context` for guidance, `bmad-customize` for settings, `bmad-party-mode` for requested multi-role discussion, `bmad-sprint-planning` for Sprint status or `bmad-help` for next steps. Resume with the creating capability and exact Story or file identity.
 
-Follow the [shared BMAD execution rules](../../gitlab-workspace-kit/references/bmad-execution.md) for the selected stage, helper runner and handoff.
+Present project rules as a diff for approval. Follow [BMAD execution](../../gitlab-workspace-kit/references/bmad-execution.md) for confirmation and delivery.

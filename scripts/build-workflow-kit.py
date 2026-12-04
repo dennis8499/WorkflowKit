@@ -28,25 +28,25 @@ KIT_SKILLS = ("output-style", "wk-goal", "wk-plan", "wk-build", "wk-verify", "wk
 
 PINNED_SOURCES = ({'id': 'codebase-wiki',
   'repository': 'code-base-llm-wiki',
-  'asset': 'codebase-llm-wiki-codex.zip',
-  'filename': 'codebase-llm-wiki-codex-0.8.1.zip',
+  'asset': 'codebase-llm-wiki-codex-0.8.1-candidate-ff0ee3ff8e5a.zip',
+  'filename': 'codebase-llm-wiki-codex-0.8.1-candidate-ff0ee3ff8e5a.zip',
   'version': '0.8.1',
-  'sha256': '9ec89c7057961450c262d1c254484dfe3a11f5503e08c4faf9e381ed342f6c84',
+  'sha256': 'a40ec771f35e28dfa0e4f519383397fd94e896ca7497eee289a5d12f4e584867',
   'root': 'codebase-llm-wiki-codex-0.8.1'},
  {'id': 'merge-reviewer',
   'repository': 'MergeReviewer',
-  'asset': 'merge-reviewer-0.27.1.zip',
-  'filename': 'merge-reviewer-0.27.1.zip',
+  'asset': 'merge-reviewer-0.27.1-candidate-1d36efc22730.zip',
+  'filename': 'merge-reviewer-0.27.1-candidate-1d36efc22730.zip',
   'version': '0.27.1',
-  'sha256': '7b546e1831b50f9966638bd185afbec9f72c9b1ab7c234351930c97c4ecbf169'},
+  'sha256': '3501925b1b6e06a8e5de2a8d3351815322bcb93c4e30f7f109c63f230fa39c33'},
  {'id': 'release-reviewer',
   'repository': 'ReleaseReviewer',
-  'asset': 'release-reviewer-0.12.10.zip',
-  'filename': 'release-reviewer-0.12.10.zip',
+  'asset': 'release-reviewer-0.12.10-candidate-aa410602cccb.zip',
+  'filename': 'release-reviewer-0.12.10-candidate-aa410602cccb.zip',
   'version': '0.12.10',
-  'sha256': 'fa387b54d7d7c0662d5fbf4e2370f821bcd190595c7800e9c1dd66f5cf047918',
+  'sha256': 'a19300350f447cc29afccabe5f87093adddb7b404f3c59c149ae13f5421dde97',
   'minimum_version': '0.12.0',
-  'payload_sha256': '26f314e96dd1a80fe2d76c89a3404352e209d6f8826fe6de7fe2be756190b548'},
+  'payload_sha256': '4c16f4ff5a51cb8c05381b337e29be28296769b5cbddf1688e6a4088fcb96923'},
  {'id': 'commit-reviewer',
   'repository': 'CommitReviewer',
   'asset': 'commit-reviewer-0.1.1.zip',
@@ -170,8 +170,8 @@ def atomic_write(target: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def sync_installer_metadata(manifest: dict, payload_files: dict[str, bytes]) -> None:
-    """Freeze current and reviewed predecessor hashes into the shipped installer."""
+def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
+    """Render current and reviewed predecessor hashes into the shipped installer."""
     import ast
     import pprint
     trusted_path = PROFILE / "trusted-predecessors.json"
@@ -224,7 +224,7 @@ def sync_installer_metadata(manifest: dict, payload_files: dict[str, bytes]) -> 
         raise ValueError("Installer metadata assignments changed.")
     for start, end, replacement in reversed(edits):
         lines[start:end] = [replacement]
-    atomic_write(installer, "".join(lines).encode("utf-8"))
+    return "".join(lines).encode("utf-8")
 
 
 def apply_overlay(files: dict[str, bytes], overlay_id: str, overlay_root: Path,
@@ -330,7 +330,7 @@ def kit_skill_files() -> dict[str, bytes]:
 
 
 
-def build() -> dict[str, object]:
+def build(*, sync_installer: bool = False) -> dict[str, object]:
     import importlib.util
     spec = importlib.util.spec_from_file_location('kit_source_check', ROOT / 'scripts/workflow-kit-sources.py')
     source_checker = importlib.util.module_from_spec(spec)
@@ -416,7 +416,7 @@ def build() -> dict[str, object]:
     )
 
     native_payload = {name[len("payload/"):]: data for name, data in files.items() if name.startswith("payload/")}
-    for source, destination in (("repository-profile.md", "profile.md"), ("repository-instructions.md", "group-instructions.md"), ("legacy-cleanup.md", "legacy-cleanup.md")):
+    for source, destination in (("profile.md", "profile.md"), ("repository-instructions.md", "group-instructions.md"), ("legacy-cleanup.md", "legacy-cleanup.md")):
         native_payload[".agents/gitlab-workspace-kit/" + destination] = (PROFILE / source).read_bytes()
 
     overlays = {
@@ -523,10 +523,9 @@ def build() -> dict[str, object]:
         files["repository-payload/" + name] = content
     if len(files) > MAX_FILES or sum(len(value) for value in files.values()) > MAX_EXPANDED_BYTES:
         raise ValueError("Combined workflow profiles exceed archive limits.")
-    sync_installer_metadata(manifest, files)
+    installer_bytes = render_installer(manifest, files)
     entries = {f"{ROOT_NAME}/{name}": data for name, data in files.items()}
     entries[f"{ROOT_NAME}/manifest.json"] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    installer_bytes = (ROOT / 'resources/workflow-kit-installer.py').read_bytes()
     entries[f'{ROOT_NAME}/install.py'] = installer_bytes
     readme_bytes = (ROOT / 'README.md').read_bytes()
     entries[f'{ROOT_NAME}/README.md'] = readme_bytes.replace(b'\r\n', b'\n').replace(b'\r', b'\n')
@@ -545,6 +544,11 @@ def build() -> dict[str, object]:
     try:
         make_tar_xz(entries, temporary_archive)
         make_zip(entries, temporary_zip)
+        for part, expected in (('payload', manifest['files']),
+                               ('repository-payload', manifest['profiles']['repository']['files'])):
+            if (expected != _payload_hashes_from_archive(temporary_archive, ROOT_NAME, part)
+                    or expected != _payload_hashes_from_zip(temporary_zip, ROOT_NAME, part)):
+                raise ValueError(f'Release archives differ from the {part} manifest.')
         archive_sha = digest(temporary_archive.read_bytes())
         zip_sha = digest(temporary_zip.read_bytes())
         atomic_write(archive, temporary_archive.read_bytes())
@@ -585,22 +589,22 @@ def build() -> dict[str, object]:
     finally:
         temporary_archive.unlink(missing_ok=True)
         temporary_zip.unlink(missing_ok=True)
-    if manifest["files"] != _payload_hashes_from_archive(archive, ROOT_NAME):
-        raise ValueError("內附 TAR.XZ 的 Group 檔案摘要與外部組合包不同。")
-    if manifest["files"] != _payload_hashes_from_zip(external_zip, ROOT_NAME):
-        raise ValueError("Release ZIP 的 Group 檔案摘要與內附組合包不同。")
+    if sync_installer:
+        installer_path = ROOT / 'resources/workflow-kit-installer.py'
+        if installer_path.read_bytes() != installer_bytes:
+            atomic_write(installer_path, installer_bytes)
     return {"ok": True, "archive": str(archive.relative_to(ROOT)), "releaseZip": str(external_zip.relative_to(ROOT)),
             "bytes": archive.stat().st_size, "sha256": archive_sha, "releaseZipSha256": zip_sha, "files": len(files)}
 
 
-def _payload_hashes_from_archive(path: Path, root: str) -> dict[str, str]:
+def _payload_hashes_from_archive(path: Path, root: str, payload: str = 'payload') -> dict[str, str]:
     output: dict[str, str] = {}
+    prefix = f"{root}/{payload}/"
     with tarfile.open(path, "r:xz") as bundle:
         for member in bundle:
             if not member.isfile():
                 raise ValueError("內附 TAR.XZ 含非一般檔案。")
             name = checked_path(member.name).as_posix()
-            prefix = f"{root}/payload/"
             if name.startswith(prefix):
                 stream = bundle.extractfile(member)
                 if stream is None:
@@ -609,12 +613,12 @@ def _payload_hashes_from_archive(path: Path, root: str) -> dict[str, str]:
     return output
 
 
-def _payload_hashes_from_zip(path: Path, root: str) -> dict[str, str]:
+def _payload_hashes_from_zip(path: Path, root: str, payload: str = 'payload') -> dict[str, str]:
     output: dict[str, str] = {}
+    prefix = f"{root}/{payload}/"
     with zipfile.ZipFile(path) as bundle:
         for member in bundle.infolist():
             name = checked_path(member.filename.rstrip("/")).as_posix()
-            prefix = f"{root}/payload/"
             if name.startswith(prefix) and not member.is_dir():
                 output[name[len(prefix):]] = digest(bundle.read(member))
     return output
@@ -626,10 +630,12 @@ if __name__ == "__main__":
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--validate-local-sources', action='store_true',
                             help='Require pinned source archives to equal the sibling source trees.')
+        parser.add_argument('--sync-installer', action='store_true',
+                            help='Update the tracked installer after assembling and verifying the bundle.')
         args = parser.parse_args()
         if args.validate_local_sources:
             validate_local_sources()
-        print(json.dumps(build(), ensure_ascii=False))
+        print(json.dumps(build(sync_installer=args.sync_installer), ensure_ascii=False))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, tarfile.TarError, lzma.LZMAError) as error:
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         raise SystemExit(1)

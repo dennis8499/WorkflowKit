@@ -15,13 +15,16 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
+from predecessors import fixtures
 
 HELPER = Path(__file__).resolve().parents[2] / "resources/workflow-kit/common/scripts/ba-verification.py"
+
 KIT_ROOT = Path(__file__).resolve().parents[2]
+VERSION = (KIT_ROOT / 'VERSION').read_text(encoding='utf-8').strip()
 spec = importlib.util.spec_from_file_location("kit_ba_verification", HELPER)
 ba = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ba)
-installer_spec = importlib.util.spec_from_file_location("ba_kit_installer", KIT_ROOT / "resources/workflow-kit-installer.py")
+installer_spec = importlib.util.spec_from_file_location("ba_kit_installer", KIT_ROOT / "dist" / f"workflowkit-installer-{VERSION}.py")
 installer = importlib.util.module_from_spec(installer_spec)
 installer_spec.loader.exec_module(installer)
 
@@ -139,7 +142,7 @@ class BaVerificationRuntimeTests(unittest.TestCase):
         environment = self.root / installer.BA_RUNTIME / ".venv" / stage.name
         self.assertEqual(json.loads(pending.read_bytes())["schema"], installer.BA_PENDING_SCHEMA)
         self.assertTrue((environment / "partial").is_file())
-        historical = runpy.run_path(str(KIT_ROOT / "test/fixtures/workflow-kit-1.12.7/installer.py"))
+        historical = runpy.run_path(str(fixtures.historical("1.12.7", "installer.py")))
         with self.assertRaises(historical["KitError"]):
             historical["_recover_incomplete_locked"](self.root)
         self.assertTrue(pending.is_file())

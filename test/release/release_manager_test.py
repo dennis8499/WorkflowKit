@@ -15,7 +15,7 @@ import textwrap
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
@@ -786,6 +786,35 @@ def install_payload():
             'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))
         self.assertEqual(expected, snapshot['sources']['release-reviewer']['payloadSha256'])
 
+    def test_newer_formal_descendant_promotes_candidate_from_the_exact_checkout(self):
+        runner, _, _ = self.published_upstream_promotion()
+        source = self.workspace / 'MergeReviewer'
+        candidate = release.git(source, 'rev-parse', 'HEAD')
+        version_file = source / 'skills/merge-reviewer/VERSION'
+        version_file.write_text('1.0.1\n', encoding='utf-8', newline='\n')
+        release.git(source, 'add', '--', 'skills/merge-reviewer/VERSION')
+        release.git(source, 'commit', '-m', 'Formal version for the candidate')
+        formal = release.git(source, 'rev-parse', 'HEAD')
+        release.git(source, 'commit', '--allow-empty', '-m', 'Later checkout with identical content')
+        row = runner.spec('MergeReviewer')
+        row.update(candidate=release.git(source, 'rev-parse', 'HEAD'), baseline=formal, baselineTag='v1.0.1')
+        path = runner.tree('WorkflowKit') / 'resources/offline-tools/source-snapshots.json'
+        snapshots = json.loads(path.read_bytes())
+        snapshots['sources']['merge-reviewer'].update(sourceKind='local-candidate', commit=candidate)
+        path.write_bytes(release.encoded(snapshots))
+        files = {'merge-reviewer-1.0.1.zip': zip_bytes({'merge-reviewer/VERSION': b'1.0.1\n'})}
+        runner.downloads = Mock(side_effect=[(files, {'sourceSha': formal}),
+                                            ({'workflowkit-installer-1.0.0.py': b'installer'}, {})])
+        with patch.object(release, 'freeze_predecessor'):
+            runner.sync_workflowkit()
+        promoted = json.loads(path.read_bytes())['sources']['merge-reviewer']
+        self.assertEqual(('official-release', '1.0.1', formal),
+                         (promoted['sourceKind'], promoted['version'], promoted['commit']))
+        self.assertEqual(formal, release.git(runner.tree('MergeReviewer'), 'rev-parse', 'HEAD'))
+        runner.checkout('MergeReviewer', revision=formal)
+        with self.assertRaisesRegex(release.ReleaseError, 'does not contain the pinned candidate'):
+            runner.require_candidate_ancestor(source, 'MergeReviewer', formal, candidate)
+
     def test_reused_upstream_rejects_nonmatching_version_before_download(self):
         runner, _, calls = self.published_upstream_promotion(snapshot_version='1.0.1')
         with self.assertRaisesRegex(release.ReleaseError, 'no matching formal release'):
@@ -841,7 +870,8 @@ def install_payload():
                       '.agents/gitlab-workspace-kit/references/guide.md': 'f'}}
         manifest = {'version': '1.0.0', 'upstream': {}, 'wikiInstalledVersionSha256': 'd',
                     'profiles': {'group': fields, 'repository': fields}}
-        files = {'gitlab-workspace-kit-1.0.0.zip': zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest)})}
+        files = {'gitlab-workspace-kit-1.0.0.zip': zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest),
+                                                           'workflow-kit/install.py': b'installer'})}
         release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
         release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
         trusted = json.loads(trusted_path.read_text())
@@ -866,7 +896,8 @@ def install_payload():
         bundled = {**fields, 'payloadSha256': 'd' * 64, 'variants': {'external': fields}}
         manifest = {'version': '1.0.0', 'upstream': {}, 'wikiInstalledVersionSha256': 'a' * 64,
                     'profiles': dict.fromkeys(('group', 'repository'), bundled)}
-        files = {'gitlab-workspace-kit-1.0.0.zip': zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest)})}
+        files = {'gitlab-workspace-kit-1.0.0.zip': zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest),
+                                                           'workflow-kit/install.py': b'installer'})}
         release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
         release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
         records = json.loads(trusted_path.read_bytes())['packages']
@@ -880,6 +911,31 @@ def install_payload():
         trusted_path.write_bytes(release.encoded({'packages': records}))
         with self.assertRaisesRegex(release.ReleaseError, 'trusted predecessor conflicts'):
             release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
+
+    def test_official_fixture_rolls_to_verified_git_history_on_next_freeze(self):
+        root = self.workspace / 'WorkflowKit'
+        trusted = root / 'resources/workflow-kit/trusted-predecessors.json'
+        release.atomic_write(trusted, b'{"packages": []}')
+        fields = {'agentBlockSha256': 'a', 'capabilities': [], 'payloadSha256': 'b', 'profileHashes': {},
+                  'skills': [], 'overlays': {}, 'files': {}}
+        fixture_paths = []
+        for version in ('1.1.0', '1.1.1'):
+            name = f'gitlab-workspace-kit-{version}.zip'
+            manifest = {'version': version, 'upstream': {}, 'wikiInstalledVersionSha256': 'd',
+                        'profiles': dict.fromkeys(('group', 'repository'), fields)}
+            package = zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest),
+                                 'workflow-kit/install.py': b'installer'})
+            fixture = release.freeze_predecessor(root, version, 'a' * 40, {name: package}, b'installer')
+            fixture_paths.append(fixture / name)
+            if version == '1.1.0':
+                release.git(root, 'add', 'test', 'resources/workflow-kit/trusted-predecessors.json')
+                release.git(root, 'commit', '-m', 'Freeze one predecessor ZIP')
+                archived_at = release.git(root, 'rev-parse', 'HEAD')
+        index = json.loads((root / 'test/fixtures/predecessors.json').read_bytes())['official']
+        self.assertEqual(archived_at, index['1.1.0']['commit'])
+        self.assertFalse(fixture_paths[0].exists())
+        self.assertTrue(fixture_paths[1].is_file())
+        self.assertEqual({'provenance.json', fixture_paths[1].name}, {path.name for path in fixture_paths[1].parent.iterdir()})
 
 
 if __name__ == '__main__':

@@ -1,92 +1,19 @@
 ---
 name: output-style
-description: Choose concise, explanatory, learning or formal presentation when the user explicitly invokes or selects Output Style for the current task.
+description: Adjust presentation when the user explicitly selects Output Style for this task.
 ---
 
 # Output Style
 
-Use this Skill when explicitly requested or selected for the current task. Other
-tasks keep their workflow Skill's presentation rules. Once selected, adapt
-human-readable output while preserving that workflow's evidence and artifact
-contracts. It does not change host settings.
+Respect an explicit style or natural-language presentation request. Accept `style=auto|concise|explanatory|learning|formal`. Apply the style to the requested task and extend it across tasks only on request.
 
-## Choose the mode
+| Mode | Use and result |
+|---|---|
+| Concise | Outcome first, with material evidence, limitations and next action. Default for routine replies. |
+| Explanatory | Answer why or how, then give the cause, tradeoff or concrete example. |
+| Learning | Use a worked example while completing the authorized work. |
+| Formal | Keep the artifact's required structure, traceability and level of detail. |
 
-Accept `style=auto|concise|explanatory|learning|formal` in the user's prompt.
-An explicit style or natural-language presentation request wins over automatic
-selection. Apply it to the requested task; extend it across later tasks only when
-the user asks. `style=auto` restores automatic selection. No new CLI option,
-review-result field or configuration file is required.
+In auto, choose separately for each answer or artifact. Prefer Traditional Chinese unless the user or project specifies another language. Keep identifiers, statuses, literal evidence and raw responses exact. Preserve every required section, finding, confirmation, limitation and completion gate.
 
-For `auto`, choose separately for each answer or artifact:
-
-| Mode | Use when | Presentation |
-| --- | --- | --- |
-| `concise` | Status, direct questions, routine actions and completion replies | State the result first; include the essential evidence, limitation and next action. Simple answers usually need one to three sentences. |
-| `explanatory` | Why/how questions, diagnosis, mechanisms and comparisons | Give the answer, then explain the cause or decision using relevant evidence, tradeoffs and a concrete example when useful. |
-| `learning` | The user asks to learn, be taught or receive a walkthrough | Explain the relevant concepts and steps while completing the authorized work. Use a worked example or a short optional exercise when helpful. |
-| `formal` | Reports, requirements, plans, acceptance records and durable work documents | Use the target artifact's required structure, traceability and level of detail; put the main conclusion in its existing summary or first paragraph. |
-
-A formal artifact and its short chat delivery may use different modes. An
-ambiguous ordinary reply defaults to `concise`; an artifact with a required
-template uses `formal`. Select silently without adding a mode announcement.
-Read [the examples](references/examples.md) before authoring a MergeReviewer or
-ReleaseReviewer draft, when the task mixes modes, or when an explicit override
-could conflict with a required artifact.
-
-## Make merge and release reviews readable
-
-For MergeReviewer and ReleaseReviewer, apply the following in every mode to
-drafts, reports, progress and delivery. Write for PMs, QA and engineers; `formal`
-keeps the required structure and evidence while using plain reader-facing prose.
-Other workflows retain their existing presentation rules.
-
-- Write the plain-language content in the workflow's existing draft fields
-  before `check` and `finish`. Let the native helper validate and render the
-  report, then deliver it unchanged. Keep its five sections, finding blocks,
-  evidence and editable confirmation records.
-- Start the summary with the actual merge or release recommendation, the main
-  reason and the next action. When there are no confirmed defects, name the
-  checked scope and any pending confirmations or evidence gaps. Say what the
-  evidence supports rather than declaring an unconditional pass.
-- Use concrete behavior in titles, impact, scenarios and expected/actual results:
-  who or which system is affected, what action or timing triggers it, and what
-  happens. For example, write 「付款成功通知重送時，可能重複建立訂單」 instead of
-  only 「缺少冪等性保護」. Explain a necessary term in everyday Chinese before
-  its original name in parentheses; keep identifiers and literal evidence exact.
-- Give an actionable fix and how to verify it. In engineering fields, retain
-  the precise cause, affected scope, relevant symbols and source citations.
-  Describe only supported consequences; mark code-derived scenarios as inferred
-  and reserve reproduced claims for actual execution records.
-- In dependency descriptions, recommendations and next steps, explain how to
-  complete the generated deployment checklist: identify the target environment
-  or resource, the action to check and the expected result or verification evidence.
-  Keep the helper-generated questions and unknown conditions pending. Ask for
-  proof of configuration or access without secret values; preserve human entries.
-- In progress replies, state the verified result so far and the remaining work.
-  In completion replies, give the actual recommendation, important blockers or
-  gaps and one clickable report link. Keep all material limitations even when
-  `style=concise` needs more than three sentences.
-
-This follows the result-first communication and task-specific Skill guidance in
-[Claude Code output styles](https://code.claude.com/docs/en/output-styles).
-
-## Preserve the work
-
-- Write in Traditional Chinese unless the user or target project specifies another
-  language. Keep code, commands, paths, IDs, schema keys, status values and raw
-  evidence verbatim.
-- Preserve the target artifact's required sections, finding fields, evidence,
-  checklists, approval and acceptance records. An explicit style changes prose
-  density and explanation, not those requirements.
-- Keep every finding, pending confirmation, blocker, coverage gap, limitation,
-  material error and required verification result. Distinguish proved facts,
-  inference, unexecuted checks and human confirmations. Concision does not change
-  a review verdict or turn an incomplete check into a pass.
-- Keep raw outputs and literal human responses unchanged in their evidence
-  records. Summarize them only where the workflow permits a separate summary.
-- Continue the requested work in every mode. Learning adds explanation; it does
-  not add approval gates, require the user to implement a step, or leave an
-  authorized task unfinished for an exercise.
-- Follow the current task's permissions, scope and completion gates. Presentation
-  never authorizes additional writes, publication or external actions.
+Read [examples](references/examples.md) when mixing modes, writing a MergeReviewer or ReleaseReviewer draft, or resolving a style request against a required template. In the native draft, put the recommendation first and add concrete impact and a verifiable fix. Keep evidence, finding blocks and editable confirmations. Run native check and finish, then deliver the verified report and link.

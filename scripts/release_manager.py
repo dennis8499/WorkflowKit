@@ -458,33 +458,47 @@ def rewrite_pins(builder, pins):
     atomic_write(builder, ''.join(lines).encode('utf-8'))
 
 
-def freeze_predecessor(root, version, source_sha, files, installer):
-    entries = safe_entries(files[f'gitlab-workspace-kit-{version}.zip'])
+def freeze_predecessor(root, version, source_sha, files, installer, *, local=False):
+    fixtures = load_module(Path(__file__).with_name('predecessor_fixtures.py'), '_release_predecessor_fixtures')
+    if not fixtures.COMMIT.fullmatch(source_sha):
+        raise ReleaseError('Predecessor requires a full source commit')
+    name = fixtures.zip_name(version)
+    package = files[name]
+    entries = safe_entries(package)
     manifest = json.loads(entries['workflow-kit/manifest.json'])
     if manifest['version'] != version or set(manifest['profiles']) != {'group', 'repository'}:
         raise ReleaseError('Predecessor must contain both exact-version profiles')
-    fixture = root / f'test/fixtures/workflow-kit-{version}'
-    fixture.mkdir(parents=True, exist_ok=True)
-    package_path = fixture / f'gitlab-workspace-kit-{version}.zip'
-    if package_path.exists() and package_path.read_bytes() != files[f'gitlab-workspace-kit-{version}.zip']:
-        raise ReleaseError('Existing predecessor package conflicts with official release')
-    atomic_write(package_path, files[f'gitlab-workspace-kit-{version}.zip'])
-    installer_path = fixture / 'installer.py'
-    if installer_path.exists() and installer_path.read_bytes() != installer:
-        raise ReleaseError('Existing predecessor installer conflicts with official source')
-    atomic_write(installer_path, installer)
-    tar_path = fixture / 'workflow-kit.tar.xz'
-    if tar_path.exists():
-        with tarfile.open(tar_path, 'r:xz') as stream:
-            existing = {item.name: stream.extractfile(item).read() for item in stream.getmembers() if item.isfile()}
-        if existing != entries:
-            raise ReleaseError('Existing predecessor payload conflicts with official release')
-    else:
-        with tarfile.open(tar_path, 'w:xz') as stream:
-            for name, data in sorted(entries.items()):
-                info = tarfile.TarInfo(name)
-                info.size, info.mode, info.mtime = len(data), 0o644, 0
-                stream.addfile(info, io.BytesIO(data))
+    if entries.get('workflow-kit/install.py') != installer:
+        raise ReleaseError('Predecessor installer conflicts with the embedded installer')
+    relative = fixtures.fixture_path(version)
+    fixture = root / (Path('.tmp/predecessors') / version / source_sha if local else relative)
+    package_path = fixture / name
+    provenance = {'version': version, 'sourceSha': source_sha, 'archiveSha256': digest(package),
+                  'installerSha256': digest(installer), 'profiles': ['group', 'repository']}
+    if package_path.exists() and package_path.read_bytes() != package:
+        raise ReleaseError('Existing predecessor package conflicts with frozen bytes')
+    index = fixtures.read_index(root)
+    retired = []
+    if not local:
+        old = index['official'].get(version)
+        if old and any(old.get(key) != value for key, value in provenance.items()):
+            raise ReleaseError('Existing official predecessor conflicts with its indexed identity')
+        if not old:
+            index['official'][version] = provenance
+        for older, record in index['official'].items():
+            if older == version:
+                continue
+            old_relative = fixtures.fixture_path(older) / fixtures.zip_name(older)
+            old_path = root / old_relative
+            if record.get('commit') and not old_path.exists():
+                continue
+            commit = record.get('commit') or git(root, 'rev-parse', 'HEAD')
+            archived = fixtures.committed_blob(root, commit, old_relative)
+            fixtures.verify(archived, record['archiveSha256'], old_relative)
+            if old_path.is_file():
+                fixtures.verify(old_path.read_bytes(), record['archiveSha256'], old_relative)
+                retired.append(old_path)
+            record['commit'] = commit
     legacy_bmad = {}
     if 'bmad-method' in manifest['upstream']:
         names = {'BMAD_RUNTIME_FILES': 'bmadFiles', 'BMAD_CONFIG_TEMPLATE': 'bmadConfigTemplate',
@@ -536,9 +550,15 @@ def freeze_predecessor(root, version, source_sha, files, installer):
                 raise ReleaseError('Existing trusted predecessor conflicts with official manifest')
             if not old:
                 trusted['packages'].append(record)
+    if local or not index['official'][version].get('commit'):
+        atomic_write(package_path, package)
+        atomic_write(fixture / 'provenance.json', encoded(provenance))
     atomic_write(trusted_path, encoded(trusted))
-    atomic_write(fixture / 'provenance.json', encoded({'version': version, 'sourceSha': source_sha,
-                 'archiveSha256': digest(files[f'gitlab-workspace-kit-{version}.zip']), 'profiles': ['group', 'repository']}))
+    if not local:
+        atomic_write(root / fixtures.INDEX, encoded(index))
+        for path in retired:
+            path.unlink()
+    return fixture
 
 
 def pid_alive(pid):
@@ -698,11 +718,14 @@ class Runner:
             raise ReleaseError(f'{name} {label} failed with exit {result.returncode}; log: {path}')
         return {'exitCode': 0, 'log': str(path)}
 
-    def checkout(self, name):
+    def checkout(self, name, *, revision=None):
         target = self.tree(name)
         row = self.spec(name)
+        if revision is not None and not re.fullmatch(r'[0-9a-f]{40}', revision):
+            raise ReleaseError('An exact committed revision is required for ' + name)
+        revision = revision or row['candidate']
         if target.exists():
-            if git(target, 'rev-parse', 'HEAD') != row['candidate'] or git(target, 'status', '--porcelain'):
+            if git(target, 'rev-parse', 'HEAD') != revision or git(target, 'status', '--porcelain'):
                 raise ReleaseError(f'Incomplete checkout at {target}; inspect retained evidence before retry')
             return {'path': str(target)}
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -717,7 +740,7 @@ class Runner:
         git(target, 'config', 'core.longpaths', 'true')
         git(target, 'config', 'core.autocrlf', 'false')
         git(target, 'remote', 'set-url', 'origin', row['remote'])
-        git(target, 'checkout', '--quiet', '--detach', row['candidate'])
+        git(target, 'checkout', '--quiet', '--detach', revision)
         for key in ('user.name', 'user.email'):
             try:
                 value = git(source, 'config', '--get', key)
@@ -759,7 +782,9 @@ class Runner:
         for name in sorted(WORKSPACE_UPSTREAMS):
             row = self.spec(name)
             tool = SPECS[name]['tool']
-            if not row['selected'] and snapshot['sources'][tool]['sourceKind'] == 'official-release':
+            prior = snapshot['sources'][tool]
+            candidate = prior['commit'] if prior['sourceKind'] == 'local-candidate' else None
+            if not row['selected'] and prior['sourceKind'] == 'official-release':
                 continue
             if row['selected']:
                 sha = self.journal.state['repositories'][name]['releaseSha']
@@ -771,7 +796,9 @@ class Runner:
                 # dependency failed. Promote its exact formal bytes in the new
                 # plan without republishing or retaining local-snapshot pins.
                 version = row['baselineTag'][1:] if row['baselineTag'] else None
-                if version != snapshot['sources'][tool]['version']:
+                if candidate and (not version or version_tuple(version) < version_tuple(prior['version'])):
+                    raise ReleaseError('Candidate has no corresponding formal release: ' + name)
+                if not candidate and version != prior['version']:
                     raise ReleaseError('Local source snapshot has no matching formal release: ' + name)
                 sha, source = row['baseline'], repository_path(self.workspace, name)
                 if (git(source, 'rev-parse', 'HEAD') != row['candidate']
@@ -779,11 +806,18 @@ class Runner:
                     raise ReleaseError('Unchanged upstream source changed: ' + name)
                 # Verify canonical committed bytes, independent of the user's
                 # checkout line-ending settings (the isolated clone uses LF).
-                self.checkout(name)
+                if candidate:
+                    self.checkout(name, revision=sha)
+                else:
+                    self.checkout(name)
                 source = self.tree(name)
+                if candidate:
+                    self.require_candidate_ancestor(source, name, candidate, sha)
                 files, record = self.downloads(name, version, sha, self.directory / 'downloads' / name)
                 data = files[asset_name(name, version)]
                 atomic_write(self.directory / 'verification' / (name + '-reused.json'), encoded(record))
+            if row['selected'] and candidate:
+                self.require_candidate_ancestor(source, name, candidate, sha)
             entries = verify_source_archive(source, name, version, data)
             pin = next(item for item in pins if item['id'] == tool)
             readme_changes.append(('Wiki' if name == 'code-base-llm-wiki' else name, pin['version'], version))
@@ -804,9 +838,8 @@ class Runner:
                 snapshot['sources'][tool]['payloadSha256'] = pin['payload_sha256']
         rewrite_pins(builder, pins)
         # Refresh owned overlay/profile fingerprints without consulting dirty sibling checkouts.
-        snapshot['workspaceFiles'] = {path.relative_to(root).as_posix(): digest(path.read_bytes())
-            for path in sorted((root / 'resources/workflow-kit').rglob('*'))
-            if path.is_file() and '__pycache__' not in path.parts and path.suffix not in ('.pyc', '.pyo', '.zip')}
+        sources = load_module(Path(__file__).with_name('workflow-kit-sources.py'), '_release_workflowkit_sources')
+        snapshot['workspaceFiles'] = sources.workspace_files(root)
         atomic_write(snapshot_path, encoded(snapshot))
         row = self.spec('WorkflowKit')
         if row['baselineTag']:
@@ -820,6 +853,15 @@ class Runner:
         trusted = json.loads((root / 'resources/workflow-kit/trusted-predecessors.json').read_text(encoding='utf-8'))
         refresh_workspace_readme(root, readme_changes, [item['version'] for item in trusted['packages']])
         self.command('WorkflowKit', 'check-pinned-sources', [sys.executable, '-X', 'utf8', '-B', 'scripts/workflow-kit-sources.py', '--archives-only'])
+
+    @staticmethod
+    def require_candidate_ancestor(source, name, candidate, formal_sha):
+        if not re.fullmatch(r'[0-9a-f]{40}', candidate) or not re.fullmatch(r'[0-9a-f]{40}', formal_sha):
+            raise ReleaseError('Invalid candidate or formal source identity: ' + name)
+        try:
+            git(source, 'merge-base', '--is-ancestor', candidate, formal_sha)
+        except ReleaseError as error:
+            raise ReleaseError('Formal source does not contain the pinned candidate: ' + name) from error
 
 
     def prepare(self, name):
@@ -852,7 +894,7 @@ class Runner:
                     'tools/prepare_release.py', '--baseline', row['candidate'], '--version', row['targetVersion'], '--format', 'json'])
         if name == 'WorkflowKit':
             self.sync_workflowkit()
-            self.command(name, 'assemble-kit', [sys.executable, '-X', 'utf8', '-B', 'scripts/build-workflow-kit.py'])
+            self.command(name, 'assemble-kit', [sys.executable, '-X', 'utf8', '-B', 'scripts/build-workflow-kit.py', '--sync-installer'])
         if name == 'GitlabWorkSpace' and self.spec('WorkflowKit')['selected']:
             self.command(name, 'export-status-helper', [sys.executable, '-X', 'utf8', '-B',
                 str(self.tree('WorkflowKit') / 'scripts/export-status-helper.py'),

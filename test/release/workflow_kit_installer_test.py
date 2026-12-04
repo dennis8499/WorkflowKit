@@ -19,9 +19,9 @@ from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTALLER = ROOT / "resources/workflow-kit-installer.py"
 ARCHIVE = ROOT / "resources/offline-tools/workflow-kit.tar.xz"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+INSTALLER = ROOT / f"dist/workflowkit-installer-{VERSION}.py"
 CURRENT_SOURCES = json.loads((ROOT / 'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))['sources']
 RELEASE_ZIP = ROOT / f"dist/gitlab-workspace-kit-{VERSION}.zip"
 SKILLS = tuple(json.loads((ROOT / "resources/offline-tools/manifest.json").read_text(encoding="utf-8"))["skills"])
@@ -92,10 +92,14 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         if not ARCHIVE.is_file() or not RELEASE_ZIP.is_file():
             raise AssertionError("Build the workflow kit before running release tests.")
 
-    def execute(self, *args: object, env: dict[str, str] | None = None) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
-        command = [sys.executable, "-X", "utf8", "-B", str(INSTALLER), *map(str, args)]
-        if INSTALLER.parent.parent.name == "fixtures":
-            command.insert(4, str(Path(__file__).with_name("frozen_installer_runner.py")))
+    def execute(self, *args: object, env: dict[str, str] | None = None,
+                legacy_installer: Path | None = None) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+        command = [sys.executable, "-X", "utf8", "-B"]
+        if legacy_installer is not None:
+            command.extend((str(Path(__file__).with_name("frozen_installer_runner.py")), str(legacy_installer)))
+        else:
+            command.append(str(INSTALLER))
+        command.extend(map(str, args))
         result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env, check=False)
         output = result.stdout.strip() or result.stderr.strip()
         try:
@@ -106,11 +110,11 @@ class WorkflowKitInstallerTests(unittest.TestCase):
 
     def install(self, group: Path, *, env: dict[str, str] | None = None, archive: Path = ARCHIVE,
                 archive_format: str = "tar.xz", version: str = VERSION, source: str = "bundled",
-                profile: str = "group") -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+                profile: str = "group", legacy_installer: Path | None = None) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
         args: list[object] = ["install", archive, group, version, source, "--format", archive_format,
                               "--entry-root", "workflow-kit", "--archive-sha256", hashlib.sha256(archive.read_bytes()).hexdigest(),
                               "--profile", profile]
-        return self.execute(*args, env=env)
+        return self.execute(*args, env=env, legacy_installer=legacy_installer)
 
     def status(self, group: Path, expected_version: str = VERSION) -> dict[str, object]:
         result, data = self.execute("status", group, "--expected-version", expected_version)
@@ -137,6 +141,11 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         return group
 
     def snapshot(self, group: Path) -> dict[str, bytes]:
+        if os.name == "nt":
+            path = str(group.absolute())
+            if not path.startswith("\\\\?\\"):
+                # Staged backups can exceed MAX_PATH even when installed files fit.
+                group = Path("\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path)
         result: dict[str, bytes] = {}
         for path in group.rglob("*"):
             if not path.is_file() or path.is_symlink():
@@ -199,6 +208,60 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                     self.assertEqual("needs-cleanup", self.status(root)["status"])
                     self.assertEqual(before, self.snapshot(root))
                     self.assertFalse((root / ".workflow-kit-install.lock").exists())
+
+    def test_installed_wiki_transaction_preserves_page_index_log_and_stale_user_edits(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='kit-wiki-write-') as temporary:
+            root = Path(temporary)
+            for profile in ('group', 'repository'):
+                with self.subTest(profile=profile):
+                    target = self.create_group(root / profile, wiki='# User Wiki\n')
+                    if profile == 'repository':
+                        subprocess.run(['git', 'init', '--quiet', str(target)], check=True)
+                    installed, receipt = self.install(target, profile=profile)
+                    self.assertEqual(0, installed.returncode, receipt)
+                    runner = target / '.agents/gitlab-workspace-kit/run.py'
+                    writer = target / '.agents/skills/codebase-wiki/scripts/wiki-write.py'
+
+                    def wiki(*arguments):
+                        return subprocess.run([sys.executable, '-X', 'utf8', '-B', str(runner), '--',
+                                               sys.executable, '-X', 'utf8', '-B', str(writer), *arguments,
+                                               '--root', str(target)], cwd=target, capture_output=True, text=True,
+                                              encoding='utf-8', check=False)
+
+                    log = target / 'wiki/log.md'
+                    history = b'# Wiki log\n\n## [2026-01-05] init | User history\n\n- Affected pages: [[index]]\n'
+                    prior = b'---\nlast_updated: 2026-01-05\n---\n' + history
+                    log.write_bytes(prior)
+                    index = target / 'wiki/index.md'
+                    preview = wiki('snapshot')
+                    self.assertEqual(0, preview.returncode, preview.stderr)
+                    snapshot = json.loads(preview.stdout)['snapshot']
+                    plan_file = root / f'{profile}-plan.json'
+                    page = target / 'wiki/modules/orders.md'
+                    plan = {'schema': 'codebase-wiki-write/v1', 'snapshot': snapshot,
+                            'writes': {'wiki/index.md': '# User Wiki\n\n- [[orders]]\n',
+                                       'wiki/modules/orders.md': '# Orders request\n'}, 'deletes': [],
+                            'log_append': '## [2026-12-04] ingest | Orders\n\n- Affected pages: [[orders]], [[index]]'}
+                    index.write_text('# Newer user edit\n', encoding='utf-8')
+                    plan_file.write_text(json.dumps(plan), encoding='utf-8')
+                    refused = wiki('apply', '--plan', str(plan_file))
+                    self.assertEqual(2, refused.returncode)
+                    self.assertFalse(page.exists())
+                    self.assertEqual('# Newer user edit\n', index.read_text(encoding='utf-8'))
+                    self.assertEqual(prior, log.read_bytes())
+
+                    preview = wiki('snapshot')
+                    self.assertEqual(0, preview.returncode, preview.stderr)
+                    plan['snapshot'] = json.loads(preview.stdout)['snapshot']
+                    plan['writes']['wiki/index.md'] = '# Newer user edit\n\n- [[orders]]\n'
+                    plan_file.write_text(json.dumps(plan), encoding='utf-8')
+                    written = wiki('apply', '--plan', str(plan_file))
+                    self.assertEqual(0, written.returncode, written.stderr)
+                    self.assertEqual('# Orders request\n', page.read_text(encoding='utf-8'))
+                    self.assertEqual(plan['writes']['wiki/index.md'], index.read_text(encoding='utf-8'))
+                    expected = (b'---\nlast_updated: 2026-12-04\n---\n' + history + b'\n\n'
+                                + plan['log_append'].encode('utf-8') + b'\n')
+                    self.assertEqual(expected, log.read_bytes())
 
     def test_tar_and_zip_inspect_enforce_version_contract_hashes_and_safe_paths(self) -> None:
         for archive, archive_format in ((ARCHIVE, "tar.xz"), (RELEASE_ZIP, "zip")):

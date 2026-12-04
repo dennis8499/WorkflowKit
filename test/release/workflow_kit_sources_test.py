@@ -1,10 +1,13 @@
 """Fixed remaining upstream packages match their local source distributions."""
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 from pathlib import Path
+import pprint
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -17,7 +20,35 @@ sources = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sources)
 
 
+def select_test_pins(workspace, *tools):
+    path = workspace / 'scripts/build-workflow-kit.py'
+    text = path.read_text(encoding='utf-8')
+    assignment = sources.pin_assignment(ast.parse(text))
+    pins = tuple(pin for pin in ast.literal_eval(assignment.value) if pin['id'] in tools)
+    lines = text.splitlines(keepends=True)
+    lines[assignment.lineno - 1:assignment.end_lineno] = ['PINNED_SOURCES = ' + pprint.pformat(pins) + '\n']
+    path.write_text(''.join(lines), encoding='utf-8')
+
+
 class SourceSummaryTests(unittest.TestCase):
+    def test_snapshot_rejects_missing_extra_and_changed_kit_files(self):
+        baseline = json.loads(sources.SNAPSHOTS.read_text(encoding='utf-8'))
+        runner = 'resources/workflow-kit/common/run.py'
+        for label in ('missing', 'extra', 'changed'):
+            with self.subTest(label=label):
+                files = dict(baseline['workspaceFiles'])
+                if label == 'missing':
+                    del files[runner]
+                elif label == 'extra':
+                    files['resources/workflow-kit/not-packaged.md'] = '0' * 64
+                else:
+                    files[runner] = '0' * 64
+                candidate = dict(baseline, workspaceFiles=files)
+                with mock.patch.object(sources, 'SNAPSHOTS') as snapshot:
+                    snapshot.read_text.return_value = json.dumps(candidate)
+                    with self.assertRaisesRegex(ValueError, 'Workspace overlay or profile'):
+                        sources.check(compare_local=False)
+
     def test_codebase_wiki_archive_root_tracks_the_upstream_version(self):
         self.assertEqual(
             'codebase-llm-wiki-codex-0.7.0',
@@ -92,6 +123,8 @@ class SourcePackageTests(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
         mock.patch.object(sources, 'ROOT', self.workspace).start()
         mock.patch.object(sources, 'SNAPSHOTS', self.snapshot).start()
+        mock.patch.object(sources, 'REPOS', {'merge-reviewer': 'MergeReviewer'}).start()
+        select_test_pins(self.workspace, 'merge-reviewer')
 
     def test_complete_reviewer_package_matches_local_distribution(self):
         result = sources.check(compare_local=True)
@@ -130,6 +163,8 @@ class SourcePackageTests(unittest.TestCase):
             sources.check(compare_local=True)
 
     def test_scoped_freeze_preserves_unselected_source_without_reading_its_live_checkout(self):
+        shutil.copyfile(ROOT / 'scripts/build-workflow-kit.py', self.workspace / 'scripts/build-workflow-kit.py')
+        select_test_pins(self.workspace, 'merge-reviewer', 'release-reviewer')
         snapshot = json.loads(self.snapshot.read_text(encoding='utf-8'))
         release = json.loads((ROOT / 'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))['sources']['release-reviewer']
         snapshot['sources']['release-reviewer'] = release
@@ -147,6 +182,67 @@ class SourcePackageTests(unittest.TestCase):
         self.assertEqual(release, json.loads(self.snapshot.read_text(encoding='utf-8'))['sources']['release-reviewer'])
         self.assertEqual(before, archive.read_bytes())
 
+    def test_candidate_freeze_uses_only_git_bytes_and_keeps_existing_archive(self):
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(self.reviewer), *args], text=True).strip()
+
+        baseline = json.loads(self.snapshot.read_text(encoding='utf-8'))['sources']['merge-reviewer']
+        original = self.snapshot.parent / 'sources' / baseline['filename']
+        original_bytes = original.read_bytes()
+        skill = self.reviewer / 'skills/merge-reviewer/SKILL.md'
+        approved = skill.read_bytes() + b'\nApproved candidate.\n'
+        skill.write_bytes(approved)
+        git('init', '--quiet')
+        git('config', 'core.autocrlf', 'false')
+        git('add', 'skills')
+        git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '--quiet', '--no-gpg-sign', '-m', 'Freeze candidate')
+        commit = git('rev-parse', 'HEAD')
+        skill.write_bytes(b'Uncommitted change.\n')
+        (skill.parent / 'untracked.txt').write_bytes(b'Untracked bytes')
+        with self.assertRaisesRegex(ValueError, 'is frozen'):
+            sources.freeze(['merge-reviewer'])
+        with self.assertRaises(subprocess.CalledProcessError):
+            sources.freeze(candidates={'merge-reviewer': '0' * 40})
+        sources.freeze(candidates={'merge-reviewer': commit})
+        frozen = json.loads(self.snapshot.read_text(encoding='utf-8'))['sources']['merge-reviewer']
+        self.assertEqual('local-candidate', frozen['sourceKind'])
+        self.assertEqual(commit, frozen['commit'])
+        self.assertFalse(frozen['dirty'])
+        self.assertIn(commit[:12], frozen['filename'])
+        self.assertEqual(approved, sources.archive_entries(frozen)['SKILL.md'])
+        self.assertNotIn('untracked.txt', sources.archive_entries(frozen))
+        self.assertEqual(original_bytes, original.read_bytes())
+        recorded_snapshot = self.snapshot.read_bytes()
+        with self.assertRaisesRegex(ValueError, 'is frozen'):
+            sources.freeze(['merge-reviewer'])
+        version = skill.with_name('VERSION')
+        previous_version = version.read_bytes()
+        version.write_bytes(b'90.1.0\n')
+        with self.assertRaisesRegex(ValueError, 'is frozen'):
+            sources.freeze(['merge-reviewer'])
+        self.assertEqual(recorded_snapshot, self.snapshot.read_bytes())
+        version.write_bytes(previous_version)
+        skill.write_bytes(approved)
+        (skill.parent / 'untracked.txt').unlink()
+        sources.freeze(['merge-reviewer'])
+        self.assertEqual(recorded_snapshot, self.snapshot.read_bytes())
+
+    def test_local_freeze_keeps_an_older_formal_archive_with_different_bytes(self):
+        state = json.loads(self.snapshot.read_bytes())
+        current = state['sources']['merge-reviewer']
+        current['sourceKind'] = 'official-release'
+        self.snapshot.write_text(json.dumps(state), encoding='utf-8')
+        prior = self.snapshot.parent / 'sources/merge-reviewer-0.0.1.zip'
+        with zipfile.ZipFile(prior, 'w') as archive:
+            archive.writestr('merge-reviewer/VERSION', '0.0.1\n')
+            archive.writestr('merge-reviewer/SKILL.md', 'Formal fixture\n')
+        expected = prior.read_bytes(), self.snapshot.read_bytes()
+        (self.reviewer / 'skills/merge-reviewer/VERSION').write_text('0.0.1\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'existing source archive conflicts'):
+            sources.freeze(['merge-reviewer'])
+        self.assertEqual(expected, (prior.read_bytes(), self.snapshot.read_bytes()))
+
 
 class ReleaseFreezeRegressionTests(unittest.TestCase):
     def test_scoped_release_freeze_refreshes_compatibility_payload_identity(self):
@@ -157,6 +253,7 @@ class ReleaseFreezeRegressionTests(unittest.TestCase):
             (workspace / 'resources/workflow-kit').mkdir()
             shutil.copyfile(ROOT / 'scripts/build-workflow-kit.py', workspace / 'scripts/build-workflow-kit.py')
             shutil.copyfile(ROOT / 'VERSION', workspace / 'VERSION')
+            select_test_pins(workspace, 'release-reviewer')
             original_builder = sources.load_module('original_release_style_pin', workspace / 'scripts/build-workflow-kit.py')
             original_minimum = next(item for item in original_builder.PINNED_SOURCES
                                     if item['id'] == 'release-reviewer')['minimum_version']
@@ -191,6 +288,7 @@ class WikiFreezeRegressionTests(unittest.TestCase):
             (workspace / 'resources/workflow-kit').mkdir(parents=True)
             shutil.copyfile(ROOT / 'scripts/build-workflow-kit.py', workspace / 'scripts/build-workflow-kit.py')
             shutil.copyfile(ROOT / 'VERSION', workspace / 'VERSION')
+            select_test_pins(workspace, 'codebase-wiki', 'merge-reviewer')
 
             original = json.loads((ROOT / 'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))
             unselected_record = original['sources']['merge-reviewer']

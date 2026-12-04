@@ -30,20 +30,30 @@ class BmadEntrypointsTests(unittest.TestCase):
         if workspace_registry.is_file():
             self.assertEqual(registry, json.loads(workspace_registry.read_text(encoding='utf-8')))
 
-    def test_installed_profiles_route_mr_readiness_and_require_explicit_output_style(self):
+    def test_installed_skill_routes_resolve_in_each_profile(self):
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         with zipfile.ZipFile(ROOT / f"dist/gitlab-workspace-kit-{version}.zip") as archive:
+            manifest = json.loads(archive.read('workflow-kit/manifest.json'))
             for prefix, profile in (("payload", "group"), ("repository-payload", "repository")):
-                kit = f"workflow-kit/{prefix}/.agents/gitlab-workspace-kit"
+                payload = f'workflow-kit/{prefix}'
+                kit = f'{payload}/.agents/gitlab-workspace-kit'
                 with self.subTest(profile=profile):
                     entry = archive.read(f"{kit}/group-instructions.md").decode("utf-8")
-                    self.assertRegex(entry, r"\x60\$commit-reviewer\x60[^.\n]*MR readiness")
-                    self.assertRegex(entry, r"\x60\$merge-reviewer\x60[^.\n]*base/head")
-                    self.assertRegex(entry, r"\x60\$release-reviewer\x60[^.\n]*deployment")
-                    for name in ("profile.md", f"references/workflow-{profile}.md"):
-                        policy = archive.read(f"{kit}/{name}").decode("utf-8")
-                        self.assertIn("own presentation by default", policy)
-                        self.assertRegex(policy, r"Load \x60output-style\x60 only when the user explicitly requests or selects")
+                    self.assertIn('gitlab-workspace-kit/profile.md', entry)
+                    self.assertIn(f'gitlab-workspace-kit/references/workflow-{profile}.md', entry)
+                    self.assertIn(f'{kit}/references/workflow-{profile}.md', archive.namelist())
+                    policy = archive.read(f'{kit}/profile.md').decode('utf-8')
+                    self.assertRegex(policy, r'MR readiness[^\n]*\$commit-reviewer')
+                    self.assertRegex(policy, r'base/head[^\n]*\$merge-reviewer')
+                    self.assertRegex(policy, r'Deployment blockers[^\n]*\$release-reviewer')
+                    self.assertIn('Load `output-style` only when the user explicitly requests or selects', policy)
+                    installed = manifest['profiles'][profile]['skills']
+                    self.assertEqual(39, len(installed))
+                    for skill in installed:
+                        self.assertIn(f'{payload}/.agents/skills/{skill}/SKILL.md', archive.namelist())
+                    registry = json.loads(archive.read(f'{kit}/references/bmad-entrypoints.json'))
+                    for registered in registry['entries']:
+                        self.assertTrue(set(registered['skills']) <= set(installed))
                     for name in ("goal", "plan", "build", "verify", "project"):
                         parent = f"workflow-kit/{prefix}/.agents/skills/wk-{name}"
                         entry = archive.read(f"{parent}/SKILL.md").decode("utf-8")

@@ -1,10 +1,10 @@
 ---
 name: wk-verify
-description: WorkflowKit /verify 用於檢查指定成果、建立測試、導覽變更或 Epic 回顧。
+description: Verify a WorkflowKit deliverable with BMAD code review, E2E tests, walkthrough or retrospective.
 ---
 
-# /verify — 檢查、測試與驗收
+# Verify a deliverable
 
-Choose code-review for code defects, review for documents/general deliverables, qa-generate-e2e-tests for executable API/E2E tests, walkthrough for understanding a change, retrospective for an Epic review. This entry assesses the specified target; findings do not authorize unrelated edits or remote publication.
+Choose `bmad-code-review` for defects, `bmad-review` for a document or general deliverable, `bmad-qa-generate-e2e-tests` for executable API or end-to-end tests, `bmad-walkthrough` for explanation, or `bmad-retrospective` for an Epic.
 
-Follow the [shared BMAD execution rules](../../gitlab-workspace-kit/references/bmad-execution.md) for the selected stage, helper runner and handoff.
+Keep findings scoped to the target. Follow [BMAD execution](../../gitlab-workspace-kit/references/bmad-execution.md) and retain native evidence, unresolved gaps and the result.

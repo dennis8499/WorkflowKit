@@ -39,9 +39,9 @@ def freeze(version):
     manager = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = manager
     spec.loader.exec_module(manager)
-    manager.freeze_predecessor(ROOT, version, subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip(),
-                               {archive.name: archive.read_bytes()}, installer)
-    print(json.dumps({"version": version, "source": "committed-local-head", "profiles": 4}))
+    fixture = manager.freeze_predecessor(ROOT, version, subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip(),
+                                         {archive.name: archive.read_bytes()}, installer, local=True)
+    print(json.dumps({"version": version, "source": "committed-local-head", "profiles": 4, "fixture": str(fixture)}))
 
 
 if __name__ == "__main__":

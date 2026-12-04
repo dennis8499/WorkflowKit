@@ -39,7 +39,7 @@ class InstalledGroupWorkflowTests(unittest.TestCase):
         self.group = self.base / 'Group with spaces'
         self.group.mkdir()
         bundle = ROOT / 'resources/offline-tools/workflow-kit.tar.xz'
-        installed = self.helper(ROOT/'resources/workflow-kit-installer.py','install',bundle,self.group,VERSION,'bundled',
+        installed = self.helper(harness.INSTALLER,'install',bundle,self.group,VERSION,'bundled',
              '--format','tar.xz','--entry-root','workflow-kit','--archive-sha256',hashlib.sha256(bundle.read_bytes()).hexdigest())
         self.assertEqual(len(harness.SKILLS),installed['skills'])
         self.assertEqual(list(harness.SKILLS),json.loads((self.group/harness.MARKER).read_text(encoding='utf-8'))['skills'])

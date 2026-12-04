@@ -7,6 +7,7 @@ dependency on another repository and never accepts PR or local test evidence.
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as dt
 import hashlib
 import io
@@ -178,15 +179,54 @@ def validate_checksums(files):
             require(filename in files and digest(files[filename]) == expected_digest, "Checksum differs: " + filename)
 
 
+def require_formal_workflowkit_sources(root):
+    records = json.loads(git_blob(root, 'resources/offline-tools/source-snapshots.json'))['sources']
+    tree = ast.parse(git_blob(root, 'scripts/build-workflow-kit.py'))
+    assignment = next(node for node in tree.body if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == 'PINNED_SOURCES' for target in node.targets))
+    pins = {pin['id']: pin for pin in ast.literal_eval(assignment.value)}
+    names = {'codebase-wiki': 'codebase-llm-wiki-codex', 'merge-reviewer': 'merge-reviewer',
+             'release-reviewer': 'release-reviewer', 'commit-reviewer': 'commit-reviewer'}
+    require(set(records) == set(pins) == set(names) | {'bmad-method'}, 'Incomplete formal WorkflowKit source pins')
+    for name, basename in names.items():
+        record, pin = records[name], pins[name]
+        version = record['version']
+        filename = f'{basename}-{version}.zip'
+        asset = f'{basename}.zip' if name == 'codebase-wiki' else filename
+        require(record.get('sourceKind') == 'official-release' and record.get('dirty') is False
+                and re.fullmatch(r'[0-9a-f]{40}', record['commit']) and re.fullmatch(r'[0-9a-f]{64}', record['archiveSha256'])
+                and record['filename'] == filename
+                and (pin['filename'], pin['version'], pin['sha256'], pin['asset']) == (filename, version, record['archiveSha256'], asset),
+                f'WorkflowKit requires a verified formal source for {name}; promote the candidate before tagging')
+    bmad = json.loads(git_blob(root, 'resources/bmad/source.json'))
+    record, pin = records['bmad-method'], pins['bmad-method']
+    require(record.get('sourceKind') == 'official-cli-snapshot' and record.get('dirty') is False
+            and (record['commit'], record['version'], record['filename'], record['archiveSha256'])
+            == (bmad['commit'], bmad['version'], bmad['codexArchive'], bmad['codexArchiveSha256'])
+            and (pin['version'], pin['filename'], pin['sha256']) == (record['version'], record['filename'], record['archiveSha256']),
+            'WorkflowKit BMAD source differs from its official snapshot')
+
+
+def require_committed_workflowkit_installer(root, version):
+    installer = (root / 'dist' / f'workflowkit-installer-{version}.py').read_bytes()
+    require(installer == git_blob(root, 'resources/workflow-kit-installer.py'),
+            'WorkflowKit installer differs from committed bytes; run the explicit installer sync')
+    require(0 < len(installer) <= 16 * 1024 * 1024, 'WorkflowKit installer exceeds the cached status size limit')
+    with zipfile.ZipFile(root / 'dist' / f'gitlab-workspace-kit-{version}.zip') as package:
+        require(package.read('workflow-kit/install.py') == installer, 'Packaged WorkflowKit installer differs from committed bytes')
+
+
 def record(root, repository, cell, directory):
     source = identity(root, repository)
-    _, spec = config(repository)
+    name, spec = config(repository)
     require(cell in spec["cells"], "Unexpected matrix cell")
     actual = [platform.system(), f"{sys.version_info.major}.{sys.version_info.minor}"]
     require(actual == spec["cells"][cell], "Cell runner/Python differs from required matrix")
     require(os.environ.get("GITHUB_ACTIONS") == "true", "Only GitHub Actions may record proof")
     require(os.environ.get("GITHUB_SHA") == source["sha"], "Checkout is not the workflow SHA")
     git(root, "diff", "--exit-code", "HEAD", "--")
+    if name == 'WorkflowKit' and cell == spec['canonical']:
+        require_committed_workflowkit_installer(root, source['version'])
     require(not directory.exists(), "Proof directory already exists")
     directory.mkdir(parents=True)
     files = {}
@@ -458,6 +498,8 @@ def main(argv=None):
         else:
             source = identity(args.root, args.repository)
             require(args.tag == "v" + source["version"], "Tag/version mismatch")
+            if config(args.repository)[0] == 'WorkflowKit':
+                require_formal_workflowkit_sources(args.root)
             token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
             require(token, "GitHub token missing")
             api = GitHub(args.repository, token)
@@ -479,7 +521,7 @@ def main(argv=None):
                     args.output.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(result, sort_keys=True))
         return 0
-    except (ProofError, KeyError, ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+    except (ProofError, KeyError, ValueError, SyntaxError, StopIteration, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         print("release-ci: " + str(error), file=sys.stderr)
         return 2
 

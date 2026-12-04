@@ -1,6 +1,9 @@
 """Verify the Wiki overlay's guarded file moves and browser evidence."""
 from __future__ import annotations
 
+import ast
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -22,6 +25,22 @@ ARCHIFY_PAYLOAD = "workflow-kit/payload/.agents/skills/codebase-wiki/vendor/arch
 
 
 class ArchifyAtomicOverlayTests(unittest.TestCase):
+    def test_both_packaged_visualizers_pin_the_installed_browser_manifest(self):
+        skill = ".agents/skills/codebase-wiki"
+        browser = f"{skill}/vendor/archify/bin/visual-check.mjs"
+        with zipfile.ZipFile(harness.RELEASE_ZIP) as bundle:
+            for profile in ("payload", "repository-payload"):
+                with self.subTest(profile=profile):
+                    prefix = f"workflow-kit/{profile}/"
+                    source = ast.parse(bundle.read(prefix + skill + "/scripts/wiki-visualize.py"))
+                    pin = next(node.value for node in source.body if isinstance(node, ast.Assign)
+                               and any(isinstance(target, ast.Name) and target.id == "MANIFEST_SHA256"
+                                       for target in node.targets))
+                    manifest = bundle.read(prefix + skill + "/vendor/archify-manifest.json")
+                    self.assertEqual(ast.literal_eval(pin), hashlib.sha256(manifest).hexdigest())
+                    self.assertEqual(json.loads(manifest)["files"][browser],
+                                     hashlib.sha256(bundle.read(prefix + browser)).hexdigest())
+
     @unittest.skipUnless(shutil.which("node"), "Release CI provides Node.js for Wiki visualization checks.")
     def test_windows_no_replace_move_replaces_outputs_after_hard_link_denial(self):
         with tempfile.TemporaryDirectory(prefix="kit-archify-overlay-") as temporary:
@@ -355,7 +374,7 @@ for (const handlesClose of [true, false]) {
 const { browser, child, requests } = fakeBrowser({
   onClose(reader, exit) {
     reader.end();
-    setTimeout(exit, 1700);
+    setTimeout(exit, 6000);
   },
 });
 await browser.sessionPromise;
