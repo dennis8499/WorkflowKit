@@ -1,17 +1,17 @@
 # WorkflowKit
 
-WorkflowKit 1.13.1 是可離線安裝的 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.1、MergeReviewer 0.27.1、ReleaseReviewer 0.12.10、CommitReviewer 0.1.1、Output Style 與 BMAD 6.12.4。
+WorkflowKit 1.13.2 是可離線安裝的 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.2、MergeReviewer 0.27.2、ReleaseReviewer 0.13.0、CommitReviewer 0.1.1、Output Style 與 BMAD 6.12.4。
 
 本機候選的三個更新來源由 [來源快照](resources/offline-tools/source-snapshots.json) 記錄提交與 SHA-256。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
 
 ## 安裝
 
-需要 Python 3.11+。解壓正式附件 `gitlab-workspace-kit-1.13.1.zip`，在 `workflow-kit/` 執行下列命令。[WorkflowKit 1.13.1 正式附件](https://github.com/dennis8499/WorkflowKit/releases/tag/v1.13.1)
+需要 Python 3.11+。解壓正式附件 `gitlab-workspace-kit-1.13.2.zip`，在 `workflow-kit/` 執行下列命令。[WorkflowKit 1.13.2 正式附件](https://github.com/dennis8499/WorkflowKit/releases/tag/v1.13.2)
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.13.1
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.13.2
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 

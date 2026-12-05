@@ -29,7 +29,7 @@ from typing import Any
 PACKAGE = "gitlab-workspace-kit"
 BUNDLE_SCHEMA = "gitlab-workspace-kit/v1"
 INDEX_SCHEMA = "gitlab-workspace-kit-bundle/v1"
-VERSION = '1.13.1'
+VERSION = '1.13.2'
 KIT_EXTENSION_FILES = {'.agents/gitlab-workspace-kit/references/bmad-entrypoints.json': 'e9d5dd547592d601706bd248b8810859918957f2330acd8a552d39797457d472',
  '.agents/gitlab-workspace-kit/references/bmad-execution.md': '425bc16adb62d00f58a6edc929a709b87d06bb24b219672a399f1a0321e2abf5',
  '.agents/gitlab-workspace-kit/references/review-launch.md': '499d88c5b2726bfda3907f6a2c4ce3490d09fc1d2876199d9732fc5d3893ddb4',
@@ -1036,7 +1036,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                      '.agents/skills/commit-reviewer/scripts/commit_review.py': '30acf1c285cddfce102da67d5a0e32f633afca38ac5afbf46e0586f7c3546412',
                      '.agents/skills/commit-reviewer/scripts/git_evidence.py': 'c10fca1e334bc5d5af0154c6680bbea26dc77237b0c04d3094eeb23c4d2956eb',
                      '.agents/skills/merge-reviewer/SKILL.md': '8ef9c08b0804e08204be0142cdcb232ca77a37cc935e3aa7a44eb8db3b6abb90',
-                     '.agents/skills/merge-reviewer/VERSION': '452979b753d5298bbafeeec3188b8a1b5c6bf5e8a05b658604caa5273ed72e57',
+                     '.agents/skills/merge-reviewer/VERSION': 'c0472ebd5e87101546086b873029c8e6b5b99460b97c596aa992fccbfb52027a',
                      '.agents/skills/merge-reviewer/agents/openai.yaml': '66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104',
                      '.agents/skills/merge-reviewer/capabilities.json': '011d1c7e2c712014ba8a94066215e6fd3ea8effe36b992f1e29891146756e9f9',
                      '.agents/skills/merge-reviewer/references/authoring.md': 'eb6f9b5b8ed2e6de914d02a5f99a16005e04ffacf85b35482aa7ab9ccd125b51',
@@ -1092,7 +1092,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                      '.agents/skills/output-style/agents/openai.yaml': 'e12a71c6a619ca42cb29bf553959c83ee428cc3e0224e9c3890394a0a4c7c3a3',
                      '.agents/skills/output-style/references/examples.md': 'dd4ef423b59527199e5edb4de75fb0fba4e43d12704bf6d0cfa9c3dffa51c61a',
                      '.agents/skills/release-reviewer/SKILL.md': 'ad787108e66a5080816378cf143e5de308b35f1ae8a908e8246ccd99dc07c15a',
-                     '.agents/skills/release-reviewer/VERSION': '52c48b66c3b8761b1037f4641a549f8a016034f95d81e9a14261b484de12c72c',
+                     '.agents/skills/release-reviewer/VERSION': 'd84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4',
                      '.agents/skills/release-reviewer/agents/openai.yaml': '942fe9ffa49d82c5ad1380d0cd960f0d37467c8bcea99f99fde67bbe1b2acfee',
                      '.agents/skills/release-reviewer/references/evidence-workflow.md': '59c2c59a3c4d971f00181caa2c8edd7b077d5978db528c3359c60b0704745783',
                      '.agents/skills/release-reviewer/references/fast-session.md': '826ec1a692da77070bc339bfe8fd999503d4897df73552b3f385a406dfbdc815',
@@ -1284,7 +1284,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                         'codebase-wiki': {'added': {},
                                           'replaced': {'.agents/skills/codebase-wiki/SKILL.md': {'overlay_sha256': 'eb05abfa95b56339164d5735bce9c95768480d12a0e888ba27b495bcffd2e84f',
                                                                                                  'upstream_sha256': 'd2fe7f2997fbaf23f2f80fa5db1a9deb4ad31d86c58f940ca45df112e8fdfc87'}}}},
-           'payloadSha256': '64dc88d6e279f3cb1728e88a3771802b85f0a257d84814f82fb4904ebe4a1393',
+           'payloadSha256': '714aaa4dd5c788465e455a2fd97708c615cdc1b636133731e276efeb621dba92',
            'profileHashes': {'group-instructions.md': 'a0d87d69442db3fa64918792fbc9f6672a988c86e03e929eedbd8c7612cd43ee',
                              'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                              'profile.md': 'a77b3b2c12ca399a4dde9b4d69c46aa5edfb877ec8bbd5b7a08a0e1bbee605c4'},
@@ -1678,7 +1678,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                '.agents/skills/commit-reviewer/scripts/commit_review.py': '30acf1c285cddfce102da67d5a0e32f633afca38ac5afbf46e0586f7c3546412',
                                                '.agents/skills/commit-reviewer/scripts/git_evidence.py': 'c10fca1e334bc5d5af0154c6680bbea26dc77237b0c04d3094eeb23c4d2956eb',
                                                '.agents/skills/merge-reviewer/SKILL.md': '8ef9c08b0804e08204be0142cdcb232ca77a37cc935e3aa7a44eb8db3b6abb90',
-                                               '.agents/skills/merge-reviewer/VERSION': '452979b753d5298bbafeeec3188b8a1b5c6bf5e8a05b658604caa5273ed72e57',
+                                               '.agents/skills/merge-reviewer/VERSION': 'c0472ebd5e87101546086b873029c8e6b5b99460b97c596aa992fccbfb52027a',
                                                '.agents/skills/merge-reviewer/agents/openai.yaml': '66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104',
                                                '.agents/skills/merge-reviewer/capabilities.json': '011d1c7e2c712014ba8a94066215e6fd3ea8effe36b992f1e29891146756e9f9',
                                                '.agents/skills/merge-reviewer/references/authoring.md': 'eb6f9b5b8ed2e6de914d02a5f99a16005e04ffacf85b35482aa7ab9ccd125b51',
@@ -1734,7 +1734,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                '.agents/skills/output-style/agents/openai.yaml': 'e12a71c6a619ca42cb29bf553959c83ee428cc3e0224e9c3890394a0a4c7c3a3',
                                                '.agents/skills/output-style/references/examples.md': 'dd4ef423b59527199e5edb4de75fb0fba4e43d12704bf6d0cfa9c3dffa51c61a',
                                                '.agents/skills/release-reviewer/SKILL.md': 'ad787108e66a5080816378cf143e5de308b35f1ae8a908e8246ccd99dc07c15a',
-                                               '.agents/skills/release-reviewer/VERSION': '52c48b66c3b8761b1037f4641a549f8a016034f95d81e9a14261b484de12c72c',
+                                               '.agents/skills/release-reviewer/VERSION': 'd84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4',
                                                '.agents/skills/release-reviewer/agents/openai.yaml': '942fe9ffa49d82c5ad1380d0cd960f0d37467c8bcea99f99fde67bbe1b2acfee',
                                                '.agents/skills/release-reviewer/references/evidence-workflow.md': '59c2c59a3c4d971f00181caa2c8edd7b077d5978db528c3359c60b0704745783',
                                                '.agents/skills/release-reviewer/references/fast-session.md': '826ec1a692da77070bc339bfe8fd999503d4897df73552b3f385a406dfbdc815',
@@ -1791,7 +1791,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                   'codebase-wiki': {'added': {},
                                                                     'replaced': {'.agents/skills/codebase-wiki/SKILL.md': {'overlay_sha256': 'eb05abfa95b56339164d5735bce9c95768480d12a0e888ba27b495bcffd2e84f',
                                                                                                                            'upstream_sha256': 'd2fe7f2997fbaf23f2f80fa5db1a9deb4ad31d86c58f940ca45df112e8fdfc87'}}}},
-                                     'payloadSha256': '9ab629ce6b473d15c7d395ba04dd9da0c548fb006d45adac2b09f6c81d3ba5b2',
+                                     'payloadSha256': '56dae54f218a0f8ce80008544ca2416c0f3b5815b7d4edd206febdb9bc897b46',
                                      'profileHashes': {'group-instructions.md': 'a0d87d69442db3fa64918792fbc9f6672a988c86e03e929eedbd8c7612cd43ee',
                                                        'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                                                        'profile.md': 'a77b3b2c12ca399a4dde9b4d69c46aa5edfb877ec8bbd5b7a08a0e1bbee605c4'},
@@ -2392,7 +2392,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                           '.agents/skills/commit-reviewer/scripts/commit_review.py': '30acf1c285cddfce102da67d5a0e32f633afca38ac5afbf46e0586f7c3546412',
                           '.agents/skills/commit-reviewer/scripts/git_evidence.py': 'c10fca1e334bc5d5af0154c6680bbea26dc77237b0c04d3094eeb23c4d2956eb',
                           '.agents/skills/merge-reviewer/SKILL.md': '8ef9c08b0804e08204be0142cdcb232ca77a37cc935e3aa7a44eb8db3b6abb90',
-                          '.agents/skills/merge-reviewer/VERSION': '452979b753d5298bbafeeec3188b8a1b5c6bf5e8a05b658604caa5273ed72e57',
+                          '.agents/skills/merge-reviewer/VERSION': 'c0472ebd5e87101546086b873029c8e6b5b99460b97c596aa992fccbfb52027a',
                           '.agents/skills/merge-reviewer/agents/openai.yaml': '66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104',
                           '.agents/skills/merge-reviewer/capabilities.json': '011d1c7e2c712014ba8a94066215e6fd3ea8effe36b992f1e29891146756e9f9',
                           '.agents/skills/merge-reviewer/references/authoring.md': 'eb6f9b5b8ed2e6de914d02a5f99a16005e04ffacf85b35482aa7ab9ccd125b51',
@@ -2448,7 +2448,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                           '.agents/skills/output-style/agents/openai.yaml': 'e12a71c6a619ca42cb29bf553959c83ee428cc3e0224e9c3890394a0a4c7c3a3',
                           '.agents/skills/output-style/references/examples.md': 'dd4ef423b59527199e5edb4de75fb0fba4e43d12704bf6d0cfa9c3dffa51c61a',
                           '.agents/skills/release-reviewer/SKILL.md': 'ad787108e66a5080816378cf143e5de308b35f1ae8a908e8246ccd99dc07c15a',
-                          '.agents/skills/release-reviewer/VERSION': '52c48b66c3b8761b1037f4641a549f8a016034f95d81e9a14261b484de12c72c',
+                          '.agents/skills/release-reviewer/VERSION': 'd84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4',
                           '.agents/skills/release-reviewer/agents/openai.yaml': '942fe9ffa49d82c5ad1380d0cd960f0d37467c8bcea99f99fde67bbe1b2acfee',
                           '.agents/skills/release-reviewer/references/evidence-workflow.md': '59c2c59a3c4d971f00181caa2c8edd7b077d5978db528c3359c60b0704745783',
                           '.agents/skills/release-reviewer/references/fast-session.md': '826ec1a692da77070bc339bfe8fd999503d4897df73552b3f385a406dfbdc815',
@@ -2637,7 +2637,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                                                                        'upstream_sha256': '33f8c68f41bbb2fe19c4566990f7c30a1d9640e5745d18462e0ec72447616659'},
                                                           '.agents/skills/bmad-walkthrough/step-05-wrapup.md': {'overlay_sha256': 'e74605a7c4c3e23e3735670f0369daafa3a70859ee1aa982f07f070ee451db36',
                                                                                                                 'upstream_sha256': '7278538237eae56d4b56f5f2046c821619ac436b4ae62ddbd9fc6ae5a3ada71a'}}}},
-                'payloadSha256': '1c6b4cb8f6ac0c4f48a0d3579bd3db098f50de92019cebb97ef9b9959d622536',
+                'payloadSha256': '30356a149749adbf7f731eb4484d39bf0e50a7a5472595e2735554bd637e9692',
                 'profileHashes': {'group-instructions.md': 'faa177679ae94d665748e71f5541223399f50718909ac37ed1f95a576db249e2',
                                   'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                                   'profile.md': 'a77b3b2c12ca399a4dde9b4d69c46aa5edfb877ec8bbd5b7a08a0e1bbee605c4'},
@@ -3031,7 +3031,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                     '.agents/skills/commit-reviewer/scripts/commit_review.py': '30acf1c285cddfce102da67d5a0e32f633afca38ac5afbf46e0586f7c3546412',
                                                     '.agents/skills/commit-reviewer/scripts/git_evidence.py': 'c10fca1e334bc5d5af0154c6680bbea26dc77237b0c04d3094eeb23c4d2956eb',
                                                     '.agents/skills/merge-reviewer/SKILL.md': '8ef9c08b0804e08204be0142cdcb232ca77a37cc935e3aa7a44eb8db3b6abb90',
-                                                    '.agents/skills/merge-reviewer/VERSION': '452979b753d5298bbafeeec3188b8a1b5c6bf5e8a05b658604caa5273ed72e57',
+                                                    '.agents/skills/merge-reviewer/VERSION': 'c0472ebd5e87101546086b873029c8e6b5b99460b97c596aa992fccbfb52027a',
                                                     '.agents/skills/merge-reviewer/agents/openai.yaml': '66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104',
                                                     '.agents/skills/merge-reviewer/capabilities.json': '011d1c7e2c712014ba8a94066215e6fd3ea8effe36b992f1e29891146756e9f9',
                                                     '.agents/skills/merge-reviewer/references/authoring.md': 'eb6f9b5b8ed2e6de914d02a5f99a16005e04ffacf85b35482aa7ab9ccd125b51',
@@ -3087,7 +3087,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                     '.agents/skills/output-style/agents/openai.yaml': 'e12a71c6a619ca42cb29bf553959c83ee428cc3e0224e9c3890394a0a4c7c3a3',
                                                     '.agents/skills/output-style/references/examples.md': 'dd4ef423b59527199e5edb4de75fb0fba4e43d12704bf6d0cfa9c3dffa51c61a',
                                                     '.agents/skills/release-reviewer/SKILL.md': 'ad787108e66a5080816378cf143e5de308b35f1ae8a908e8246ccd99dc07c15a',
-                                                    '.agents/skills/release-reviewer/VERSION': '52c48b66c3b8761b1037f4641a549f8a016034f95d81e9a14261b484de12c72c',
+                                                    '.agents/skills/release-reviewer/VERSION': 'd84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4',
                                                     '.agents/skills/release-reviewer/agents/openai.yaml': '942fe9ffa49d82c5ad1380d0cd960f0d37467c8bcea99f99fde67bbe1b2acfee',
                                                     '.agents/skills/release-reviewer/references/evidence-workflow.md': '59c2c59a3c4d971f00181caa2c8edd7b077d5978db528c3359c60b0704745783',
                                                     '.agents/skills/release-reviewer/references/fast-session.md': '826ec1a692da77070bc339bfe8fd999503d4897df73552b3f385a406dfbdc815',
@@ -3141,7 +3141,7 @@ PROFILE_MANIFESTS = {'group': {'agentBlockSha256': '38d84b06fec51350af88bd3490aa
                                                                                                                                                                  'upstream_sha256': 'b921fb7fbd826b487d6560324a75c933e26df24970bf5f992809b41c18c9b14f'},
                                                                                             '.agents/skills/codebase-wiki/vendor/archify/renderers/shared/atomic-output.mjs': {'overlay_sha256': '3e0031540454442120046a54c53c39e56feb231264fa2a3ad25ac53523d4e58a',
                                                                                                                                                                                'upstream_sha256': 'f804d66d1801ac2dadc9d0a4c334645cfbb7a8cd1a7de112ddfb952c056a580b'}}}},
-                                          'payloadSha256': 'b856ef5fcf2f7ef66474251dcbc6b61fab977f063c94b50d5aab48823b35b477',
+                                          'payloadSha256': '5d63371f48f4a9d011d39b0a712e06bb69f0af5898f0a3853c7c35df88d3eaa7',
                                           'profileHashes': {'group-instructions.md': 'faa177679ae94d665748e71f5541223399f50718909ac37ed1f95a576db249e2',
                                                             'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
                                                             'profile.md': 'a77b3b2c12ca399a4dde9b4d69c46aa5edfb877ec8bbd5b7a08a0e1bbee605c4'},
@@ -3173,43 +3173,43 @@ UPSTREAM = {'bmad-method': {'asset': 'bmad-method-6.12.4-codex.zip',
                  'root': 'bmad-method-6.12.4-codex',
                  'sha256': '2df571533da6b8938c08abbdb1b4d208a7f4586e404e4c74e40027b126d4f057',
                  'version': '6.12.4'},
- 'codebase-wiki': {'asset': 'codebase-llm-wiki-codex-0.8.1-candidate-ff0ee3ff8e5a.zip',
+ 'codebase-wiki': {'asset': 'codebase-llm-wiki-codex.zip',
                    'repository': 'code-base-llm-wiki',
-                   'root': 'codebase-llm-wiki-codex-0.8.1',
-                   'sha256': 'a40ec771f35e28dfa0e4f519383397fd94e896ca7497eee289a5d12f4e584867',
-                   'version': '0.8.1'},
+                   'root': 'codebase-llm-wiki-codex-0.8.2',
+                   'sha256': '1f647a9cf9b4d9f468438c97a5518ff72e4c01b0a1fb446979e53eff6fea0cfb',
+                   'version': '0.8.2'},
  'commit-reviewer': {'asset': 'commit-reviewer-0.1.1.zip',
                      'repository': 'CommitReviewer',
                      'root': '',
                      'sha256': 'd41a756c415b3d41ce4b27f97970e56dabccc5e8415cec04d799886be1bbffce',
                      'version': '0.1.1'},
- 'merge-reviewer': {'asset': 'merge-reviewer-0.27.1-candidate-1d36efc22730.zip',
+ 'merge-reviewer': {'asset': 'merge-reviewer-0.27.2.zip',
                     'repository': 'MergeReviewer',
                     'root': '',
-                    'sha256': '3501925b1b6e06a8e5de2a8d3351815322bcb93c4e30f7f109c63f230fa39c33',
-                    'version': '0.27.1'},
- 'release-reviewer': {'asset': 'release-reviewer-0.12.10-candidate-aa410602cccb.zip',
+                    'sha256': '06dd85b56707b94a274c3ef0803c85dcbf935176d02e7b959ac582b305845e85',
+                    'version': '0.27.2'},
+ 'release-reviewer': {'asset': 'release-reviewer-0.13.0.zip',
                       'minimumVersion': '0.12.0',
-                      'payloadSha256': '4c16f4ff5a51cb8c05381b337e29be28296769b5cbddf1688e6a4088fcb96923',
+                      'payloadSha256': 'a65e3b1e9c05915aaefbdd43543452cb96488538c5efa8f76daf62a9e7701f4e',
                       'repository': 'ReleaseReviewer',
                       'root': '',
-                      'sha256': 'a19300350f447cc29afccabe5f87093adddb7b404f3c59c149ae13f5421dde97',
-                      'version': '0.12.10'}}
+                      'sha256': '03ec1a364d5b4c49ab800ec043b1b803c18d28b43b0683af25073b27d278c89a',
+                      'version': '0.13.0'}}
 PROFILE_HASHES = {'group-instructions.md': 'a0d87d69442db3fa64918792fbc9f6672a988c86e03e929eedbd8c7612cd43ee',
  'legacy-cleanup.md': 'cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff',
  'profile.md': 'a77b3b2c12ca399a4dde9b4d69c46aa5edfb877ec8bbd5b7a08a0e1bbee605c4'}
 SOURCE_SUMMARY = ['ReleaseReviewer minimum version 0.12.0 with payload SHA-256 '
- '4c16f4ff5a51cb8c05381b337e29be28296769b5cbddf1688e6a4088fcb96923.',
- 'Native Codebase LLM Wiki 0.8.1 adds evidence-bound Archify visualizations. Node.js 18+ and a local browser '
+ 'a65e3b1e9c05915aaefbdd43543452cb96488538c5efa8f76daf62a9e7701f4e.',
+ 'Native Codebase LLM Wiki 0.8.2 adds evidence-bound Archify visualizations. Node.js 18+ and a local browser '
  'are required to publish diagrams; installation remains offline. The Group overlay applies shared-Wiki and '
  'Repo/path evidence rules.',
- 'Native MergeReviewer 0.27.1 accepts one Repo and explicit base/head branches. Its own '
+ 'Native MergeReviewer 0.27.2 accepts one Repo and explicit base/head branches. Its own '
  'start/step/check/finish/status/cancel facade keeps MergeReviewSession/v1 jobs. The Skill agent applies '
  'Code Review defect criteria to the diff and evidence-linked consumers after start freezes base/head and '
  "all peer Repos' current local HEADs. It writes one Traditional Chinese report beginning with the "
  "conclusion and following the native five-section layout under the selected Repo's review-reports/ with "
  '8-character commit IDs in the filename and full evidence validation.',
- 'Native ReleaseReviewer 0.12.10 accepts one Repo and explicit base/head branches. Its own '
+ 'Native ReleaseReviewer 0.13.0 accepts one Repo and explicit base/head branches. Its own '
  'start/step/check/finish/status/cancel facade keeps ReleaseReviewSession/v1 jobs in an independent runtime. '
  'The Skill agent reviews diff-linked blockers and deployment dependencies using base/head and all peer '
  "Repos' current local HEADs frozen by start. It writes one Traditional Chinese report beginning with the "
@@ -3225,7 +3225,7 @@ AGENT_BLOCK_SHA256 = '38d84b06fec51350af88bd3490aaee0bcbe83f23d644d0b0efede772cc
 OVERLAY_HASHES = {'archify-no-hardlink': 'a3abdb7834d5667bc9d8c0962f315af540919e2555f2de8ee0d5b70b2fd1ff07',
  'bmad-runner': '5c21692f0f67bf8691bb0cae64ecda2357b5b07eeb804036b4a3409ebeea296a',
  'codebase-wiki': '531df3a1f2ba6c4bc94a8acb95c21d00cc87668a9afffe72a9bd36e8fb59108f'}
-CURRENT_PAYLOAD_SHA256 = '64dc88d6e279f3cb1728e88a3771802b85f0a257d84814f82fb4904ebe4a1393'
+CURRENT_PAYLOAD_SHA256 = '714aaa4dd5c788465e455a2fd97708c615cdc1b636133731e276efeb621dba92'
 CURRENT_SKILL_FILES = {'.agents/skills/bmad-advanced-elicitation/SKILL.md': '641e04009ef207c8b2f8f2a5d27fc989fd31df2808501f85ed221cd42956d7d7',
  '.agents/skills/bmad-advanced-elicitation/assets/methods.csv': 'c5647754013ce04b5f225c6083bf49d4418f5fbd3b5ebc818e6323ddbffb863f',
  '.agents/skills/bmad-advanced-elicitation/customize.toml': '480798b227f1316850e5f4bae41d01bda6b7ac83f9f904d0ce3f43ee6cd9b11e',
@@ -3448,7 +3448,7 @@ CURRENT_SKILL_FILES = {'.agents/skills/bmad-advanced-elicitation/SKILL.md': '641
  '.agents/skills/commit-reviewer/scripts/commit_review.py': '30acf1c285cddfce102da67d5a0e32f633afca38ac5afbf46e0586f7c3546412',
  '.agents/skills/commit-reviewer/scripts/git_evidence.py': 'c10fca1e334bc5d5af0154c6680bbea26dc77237b0c04d3094eeb23c4d2956eb',
  '.agents/skills/merge-reviewer/SKILL.md': '8ef9c08b0804e08204be0142cdcb232ca77a37cc935e3aa7a44eb8db3b6abb90',
- '.agents/skills/merge-reviewer/VERSION': '452979b753d5298bbafeeec3188b8a1b5c6bf5e8a05b658604caa5273ed72e57',
+ '.agents/skills/merge-reviewer/VERSION': 'c0472ebd5e87101546086b873029c8e6b5b99460b97c596aa992fccbfb52027a',
  '.agents/skills/merge-reviewer/agents/openai.yaml': '66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104',
  '.agents/skills/merge-reviewer/capabilities.json': '011d1c7e2c712014ba8a94066215e6fd3ea8effe36b992f1e29891146756e9f9',
  '.agents/skills/merge-reviewer/references/authoring.md': 'eb6f9b5b8ed2e6de914d02a5f99a16005e04ffacf85b35482aa7ab9ccd125b51',
@@ -3504,7 +3504,7 @@ CURRENT_SKILL_FILES = {'.agents/skills/bmad-advanced-elicitation/SKILL.md': '641
  '.agents/skills/output-style/agents/openai.yaml': 'e12a71c6a619ca42cb29bf553959c83ee428cc3e0224e9c3890394a0a4c7c3a3',
  '.agents/skills/output-style/references/examples.md': 'dd4ef423b59527199e5edb4de75fb0fba4e43d12704bf6d0cfa9c3dffa51c61a',
  '.agents/skills/release-reviewer/SKILL.md': 'ad787108e66a5080816378cf143e5de308b35f1ae8a908e8246ccd99dc07c15a',
- '.agents/skills/release-reviewer/VERSION': '52c48b66c3b8761b1037f4641a549f8a016034f95d81e9a14261b484de12c72c',
+ '.agents/skills/release-reviewer/VERSION': 'd84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4',
  '.agents/skills/release-reviewer/agents/openai.yaml': '942fe9ffa49d82c5ad1380d0cd960f0d37467c8bcea99f99fde67bbe1b2acfee',
  '.agents/skills/release-reviewer/references/evidence-workflow.md': '59c2c59a3c4d971f00181caa2c8edd7b077d5978db528c3359c60b0704745783',
  '.agents/skills/release-reviewer/references/fast-session.md': '826ec1a692da77070bc339bfe8fd999503d4897df73552b3f385a406dfbdc815',
@@ -100772,7 +100772,7 @@ def bmad_files(raw: dict[str, Any] | None) -> dict[str, str]:
 
 
 
-WIKI_INSTALLED_VERSION_SHA256 = 'aaf6721dc37c40b4233accfc081f25776ff3bd1d2a4b9d5cea760d1c2cf86665'
+WIKI_INSTALLED_VERSION_SHA256 = 'ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb'
 
 
 def external_bmad_path(value: str) -> bool:

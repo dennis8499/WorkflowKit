@@ -125,7 +125,18 @@
     }
   },
   "historicalCommit": "9b61c56455f2def77d579c51983c252dae9815a5",
-  "official": {},
+  "official": {
+    "1.13.1": {
+      "archiveSha256": "33a8c11b7a5a84d5d096135f7656d0b3347962d7a22270f7421b6eb126b92ff9",
+      "installerSha256": "c7309a06790c1e9b76dc130b972e639fc5e987021a32198bc6a9ba21dbfa2a13",
+      "profiles": [
+        "group",
+        "repository"
+      ],
+      "sourceSha": "9b61c56455f2def77d579c51983c252dae9815a5",
+      "version": "1.13.1"
+    }
+  },
   "rebuild": {
     "1.13.1": "9b61c56455f2def77d579c51983c252dae9815a5",
     "1.3.4": "d3960e7d4cbc6aa836bb0b8e180a31744eae6786"
