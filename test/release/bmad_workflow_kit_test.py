@@ -373,14 +373,18 @@ class BmadWorkflowKitTests(unittest.TestCase):
         uv = shutil.which("uv")
         self.assertIsNotNone(uv, "Release CI installs the pinned uv runtime.")
         runner = root / ".agents/gitlab-workspace-kit/run.py"
-        renderer = subprocess.run(
-            [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
-             str(root / "_bmad/scripts/render_skill.py"), "--project-root", str(root),
-             "--skill", str(root / ".agents/skills/bmad-build"), "--require-version", "2"],
-            cwd=Path(sys.executable).resolve().parent, env={**os.environ, "UV_OFFLINE": "1"},
-            capture_output=True, text=True, encoding="utf-8", check=False,
-        )
-        self.assertEqual(0, renderer.returncode, renderer.stdout or renderer.stderr)
+        log = self.base / "renderer.log"
+        with log.open("wb") as output:
+            renderer = subprocess.run(
+                [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
+                 str(root / "_bmad/scripts/render_skill.py"), "--project-root", str(root),
+                 "--skill", str(root / ".agents/skills/bmad-build"), "--require-version", "2"],
+                cwd=Path(sys.executable).resolve().parent, env={**os.environ, "UV_OFFLINE": "1"},
+                stdout=output, stderr=subprocess.STDOUT, timeout=60, check=False,
+            )
+        rendered = log.read_text(encoding="utf-8", errors="replace")
+        self.assertEqual(0, renderer.returncode, rendered)
+        self.assertIn("FIRST STEP", rendered)
         self.assertTrue((root / "_bmad/render/bmad-build").is_dir())
         self.assertEqual("installed", harness.WorkflowKitInstallerTests.status(self, root)["status"])
 

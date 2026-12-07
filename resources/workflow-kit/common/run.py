@@ -145,15 +145,44 @@ def child_environment(temporary: Path, cache: Path, command: list[str]) -> dict[
     return environment
 
 
-def bundled_bmad_command(install_root: Path, command: list[str]) -> tuple[list[str], dict[str, str]]:
+def _installed_bmad_wheels(install_root: Path, wheelhouse: Path) -> list[str]:
+    marker = install_root / ".gitlab-workspace" / "tool-manifests" / "workflow-kit.json"
+    _check_plain_parents(marker)
+    with marker.open("rb") as stream:
+        raw = stream.read(16 * 1024 * 1024 + 1)
+    if len(raw) > 16 * 1024 * 1024:
+        raise ValueError("WorkflowKit install manifest is too large.")
+    install = json.loads(raw)
+    files = install.get("files") if isinstance(install, dict) else None
+    if not isinstance(files, dict):
+        raise ValueError("WorkflowKit install manifest is missing its file inventory.")
+    directory = wheelhouse.relative_to(install_root)
+    wheels = []
+    for filename, expected in sorted(files.items()):
+        relative = Path(filename)
+        if relative.parent != directory or not relative.name.endswith("-py3-none-any.whl"):
+            continue
+        wheel = wheelhouse / relative.name
+        _check_plain_parents(wheel)
+        with wheel.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != expected:
+            raise ValueError(f"Bundled BMAD dependency differs from the installed manifest: {wheel.name}")
+        wheels.append(str(wheel))
+    if not wheels:
+        raise ValueError("WorkflowKit install manifest is missing the bundled BMAD wheels.")
+    return wheels
+
+
+def bundled_bmad_command(install_root: Path, command: list[str], temporary: Path) -> tuple[list[str], dict[str, str]]:
     """Resolve bundled BMAD script dependencies from the installed wheelhouse."""
     if Path(command[0]).name.casefold() not in {"uv", "uv.exe"} or command[1:2] != ["run"]:
         return command, {}
-    script = next((Path(argument) for argument in command[2:] if argument.casefold().endswith(".py")), None)
+    script_index = next((index for index, argument in enumerate(command[2:], 2) if argument.casefold().endswith(".py")), None)
     wheelhouse = install_root / "_bmad" / "_workflowkit_wheels"
-    if script is None or not wheelhouse.is_dir():
+    if script_index is None or not wheelhouse.is_dir():
         return command, {}
-    script = script.resolve()
+    script = Path(command[script_index]).resolve()
     skill_root = install_root / ".agents" / "skills"
     in_bmad_skill = script.is_relative_to(skill_root) and (
         (name := script.relative_to(skill_root).parts[0]) == "bmad" or name.startswith(("bmad-", "bmod-"))
@@ -162,6 +191,15 @@ def bundled_bmad_command(install_root: Path, command: list[str]) -> tuple[list[s
         return command, {}
     _check_plain_parents(wheelhouse)
     environment = {"PYTHONUTF8": "1"}
+    # Win32 reserves room for new directory names below TEMP.
+    if os.name == "nt" and len(str(temporary).encode("utf-16-le", errors="surrogatepass")) // 2 >= 248:
+        if any(option not in {"--no-cache", "--no-cache-dir", "-n"} for option in command[2:script_index]):
+            raise ValueError("Use a short --runtime-root to run BMAD with additional uv options on Windows.")
+        # uv can hang while creating script environments beneath a deep Windows TEMP.
+        # These verified pure Python wheels can be imported without an environment.
+        directories = [str(script.parent), *_installed_bmad_wheels(install_root, wheelhouse), os.environ.get("PYTHONPATH", "")]
+        environment["PYTHONPATH"] = os.pathsep.join(filter(None, directories))
+        return [sys.executable, "-S", "-B", str(script), *command[script_index + 1:]], environment
     if os.name == "nt" and str(script).startswith("\\\\?\\"):
         # CPython may omit an extended-length script directory from sys.path.
         directories = [str(script.parent), os.environ.get("PYTHONPATH", "")]
@@ -256,8 +294,8 @@ def main(argv: list[str] | None = None) -> int:
         requested, command = _split_arguments(arguments)
         # run.py is installed under <workspace>/.agents/gitlab-workspace-kit/.
         install_root = Path(__file__).resolve().parents[2]
-        command, bmad_environment = bundled_bmad_command(install_root, command)
         temporary, cache = runtime_paths(install_root, requested, command)
+        command, bmad_environment = bundled_bmad_command(install_root, command, temporary)
     except (OSError, ValueError) as error:
         detail = str(error)
         if isinstance(error, OSError) and getattr(error, "winerror", None) == 5:
