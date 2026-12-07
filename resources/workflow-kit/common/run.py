@@ -145,6 +145,31 @@ def child_environment(temporary: Path, cache: Path, command: list[str]) -> dict[
     return environment
 
 
+def bundled_bmad_command(install_root: Path, command: list[str]) -> tuple[list[str], dict[str, str]]:
+    """Resolve bundled BMAD script dependencies from the installed wheelhouse."""
+    if Path(command[0]).name.casefold() not in {"uv", "uv.exe"} or command[1:2] != ["run"]:
+        return command, {}
+    script = next((Path(argument) for argument in command[2:] if argument.casefold().endswith(".py")), None)
+    wheelhouse = install_root / "_bmad" / "_workflowkit_wheels"
+    if script is None or not wheelhouse.is_dir():
+        return command, {}
+    script = script.resolve()
+    skill_root = install_root / ".agents" / "skills"
+    in_bmad_skill = script.is_relative_to(skill_root) and (
+        (name := script.relative_to(skill_root).parts[0]) == "bmad" or name.startswith(("bmad-", "bmod-"))
+    )
+    if not script.is_relative_to(install_root / "_bmad") and not in_bmad_skill:
+        return command, {}
+    _check_plain_parents(wheelhouse)
+    environment = {"PYTHONUTF8": "1"}
+    if os.name == "nt" and str(script).startswith("\\\\?\\"):
+        # CPython may omit an extended-length script directory from sys.path.
+        directories = [str(script.parent), os.environ.get("PYTHONPATH", "")]
+        environment["PYTHONPATH"] = os.pathsep.join(filter(None, directories))
+    offline = [*command[:2], "--offline", "--no-index", "--no-build", "--find-links", str(wheelhouse), *command[2:]]
+    return offline, environment
+
+
 def _review_launcher(arguments: list[str], *, request: bool, manifest_sha: str | None = None):
     """Authenticate the sibling module before importing any of its code."""
     runner = Path(__file__).resolve()
@@ -231,6 +256,7 @@ def main(argv: list[str] | None = None) -> int:
         requested, command = _split_arguments(arguments)
         # run.py is installed under <workspace>/.agents/gitlab-workspace-kit/.
         install_root = Path(__file__).resolve().parents[2]
+        command, bmad_environment = bundled_bmad_command(install_root, command)
         temporary, cache = runtime_paths(install_root, requested, command)
     except (OSError, ValueError) as error:
         detail = str(error)
@@ -242,7 +268,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        return subprocess.run(command, env=child_environment(temporary, cache, command), check=False).returncode
+        environment = child_environment(temporary, cache, command)
+        environment.update(bmad_environment)
+        return subprocess.run(command, env=environment, check=False).returncode
     except OSError as error:
         sys.stderr.write(f"WorkflowKit runner could not launch child command {command[0]!r}: {error}\n")
         return 127 if isinstance(error, FileNotFoundError) else 126

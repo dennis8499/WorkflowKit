@@ -5,6 +5,6 @@ description: Resume WorkflowKit work, check BMAD progress, or adjust project gui
 
 # Maintain a project
 
-Choose `bmad-project-context` for guidance, `bmad-customize` for settings, `bmad-party-mode` for requested multi-role discussion, `bmad-sprint-planning` for Sprint status or `bmad-help` for next steps. Resume with the creating capability and exact Story or file identity.
+Choose `bmad-project-context` for guidance, `bmad-customize` for settings, `bmad-party-mode` for a multi-role discussion, `bmad-agent-po` for the ticket board or replanning, and `bmad` for advice on next steps. For a status request, report the current evidence. Resume with the original capability and exact ticket or plan identity.
 
 Present project rules as a diff for approval. Follow [BMAD execution](../../gitlab-workspace-kit/references/bmad-execution.md) for confirmation and delivery.

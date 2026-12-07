@@ -1,10 +1,15 @@
 ---
 name: wk-plan
-description: Plan a WorkflowKit change with BMAD for research, product requirements, UX, architecture or Stories.
+description: Plan a WorkflowKit change with BMAD for research, requirements, UX, architecture or tickets.
 ---
 
 # Plan a change
 
-Choose the next deliverable. Use `bmad-brainstorming` or `bmad-forge-idea` for ideas, `bmad-deep-recon` for an evidence question, `bmad-product-brief` or `bmad-prfaq` for a concept, `bmad-prd` for unresolved product requirements, and `bmad-spec` for existing material. Use `bmad-ux` for interaction, `bmad-architecture` for agreed requirements, and `bmad-create-epics-and-stories` for multiple deliverables. Use `bmad-sprint-planning` to track Stories, `bmad-correct-course` for changed direction or `bmad-advanced-elicitation` for deeper elicitation.
+Choose the next deliverable:
 
-For example, turn existing notes into a spec first. Stop after the selected stage's artifact and completion check. Follow [BMAD execution](../../gitlab-workspace-kit/references/bmad-execution.md).
+- Explore ideas with `bmad-brainstorming` or `bmad-forge-idea`. Research an evidence question with `bmad-deep-recon`.
+- Develop a brief or PRFAQ with `bmad-agent-analyst`. Develop a PRD at the appropriate scope with `bmad-agent-pm`.
+- Design the experience with `bmad-agent-ux-designer`. Set technical boundaries and design with `bmad-agent-architect`.
+- Turn settled inputs into a spec or tickets, split an epic, or replan affected work with `bmad-agent-po`. Critique a draft with `bmad-advanced-elicitation` when requested.
+
+Follow [BMAD execution](../../gitlab-workspace-kit/references/bmad-execution.md) until the selected stage has produced and checked its deliverable.

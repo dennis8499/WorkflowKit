@@ -77,7 +77,7 @@ def local_entries(tool: str, repo: Path | None = None) -> tuple[str, dict[str, b
         if digest(source_archive_path.read_bytes()) != metadata['officialArchiveSha256']:
             raise ValueError('Official BMAD source archive SHA-256 differs from provenance metadata')
         raw = subprocess.check_output(['git', '-c', f'safe.directory={repo.resolve()}', '-C', str(repo),
-                                       'archive', '--format=zip', '--prefix=BMAD-METHOD-6.12.4/', 'HEAD'])
+                                       'archive', '--format=zip', f"--prefix=BMAD-METHOD-{metadata['version']}/", 'HEAD'])
         if raw != source_archive_path.read_bytes():
             raise ValueError('Official BMAD source archive differs from the exact pinned Git tree')
         payload_path = ROOT / 'resources/offline-tools/sources' / metadata['codexArchive']
@@ -142,10 +142,12 @@ def verify_bmad_source(record: dict) -> dict[str, str]:
     raw = archive_path.read_bytes()
     if digest(raw) != metadata['officialArchiveSha256']:
         raise ValueError('Official BMAD source archive hash differs from its pin')
-    prefix = 'BMAD-METHOD-6.12.4/'
+    prefix = f"BMAD-METHOD-{metadata['version']}/"
     rows: dict[str, str] = {}
     links = []
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        if archive.comment.decode('ascii') != metadata['commit']:
+            raise ValueError('Official BMAD source archive is not bound to the pinned Git commit')
         for info in archive.infolist():
             if info.is_dir():
                 continue
@@ -161,7 +163,7 @@ def verify_bmad_source(record: dict) -> dict[str, str]:
     if sorted(links) != metadata.get('sourceSymlinks'):
         raise ValueError('Official BMAD source link inventory differs from its pin')
     tree_sha = digest(json.dumps(rows, sort_keys=True, separators=(',', ':')).encode())
-    if (tree_sha, len(rows), rows.get('package-lock.json')) != (
+    if (tree_sha, len(rows), rows.get('uv.lock')) != (
             metadata['sourceTreeSha256'], metadata['sourceFileCount'], metadata['lockfileSha256']):
         raise ValueError('Official BMAD source tree or lockfile digest differs from its pin')
     payload_path = ROOT / 'resources/offline-tools/sources' / metadata['codexArchive']
@@ -174,8 +176,13 @@ def verify_bmad_source(record: dict) -> dict[str, str]:
     if (digest(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()) != metadata['codexTreeSha256']
             or len(payload) != metadata['codexFileCount']):
         raise ValueError('Official BMAD derived Codex file manifest differs from its pin')
+    wheels = {name.removeprefix('_bmad/_workflowkit_wheels/'): value for name, value in payload.items()
+              if name.startswith('_bmad/_workflowkit_wheels/')}
+    if wheels != {name: record['wheelSha256'] for name, record in metadata['dependencyWheels'].items()}:
+        raise ValueError('BMAD bundled Python wheel inventory differs from its pin')
     return {'sourceArchiveSha256': metadata['officialArchiveSha256'],
-            'sourceTreeSha256': metadata['sourceTreeSha256'], 'lockfileSha256': metadata['lockfileSha256']}
+            'sourceTreeSha256': metadata['sourceTreeSha256'], 'lockfileSha256': metadata['lockfileSha256'],
+            'dependencyWheelsSha256': digest(json.dumps(wheels, sort_keys=True, separators=(',', ':')).encode())}
 
 
 def workspace_files(root: Path) -> dict[str, str]:
@@ -292,13 +299,20 @@ def freeze(selected_tools: list[str] | None = None, *, candidates: dict[str, str
                 if tool not in records:
                     raise ValueError(f'Unselected source has no frozen snapshot: {tool}')
                 continue
+            pin = pins[tool]
             commit = candidates.get(tool)
             if commit:
                 with tempfile.TemporaryDirectory(prefix='wk-src-') as checkout:
                     version, entries = candidate_entries(tool, commit, Path(checkout) / 'source', builder.checked_path)
+            elif tool == 'bmad-method':
+                metadata = json.loads((ROOT / 'resources/bmad/source.json').read_text(encoding='utf-8'))
+                version = metadata['version']
+                prefix = Path(metadata['codexArchive']).stem
+                entries = archive_entries({'filename': metadata['codexArchive'], 'entryRoot': prefix,
+                                           'archiveSha256': metadata['codexArchiveSha256']})
+                pin.update(version=version, root=prefix, filename=metadata['codexArchive'])
             else:
                 version, entries = local_entries(tool)
-            pin = pins[tool]
             previous_record = records.get(tool)
             protected = previous_record and (previous_record['sourceKind'] == 'local-candidate' or
                                              (previous_record['sourceKind'] == 'official-release'
@@ -338,11 +352,14 @@ def freeze(selected_tools: list[str] | None = None, *, candidates: dict[str, str
             if commit:
                 identity = {'commit': commit, 'dirty': False}
                 kind = 'local-candidate'
+            elif tool == 'bmad-method':
+                identity = {'commit': metadata['commit'], 'dirty': False}
+                kind = 'official-cli-snapshot'
             else:
                 repo = next((path for path in (ROOT.parent / repo_name, ROOT / '.tmp' / f"bmad-method-v{version}")
                              if path.is_dir()), ROOT.parent / repo_name)
                 identity = git_info(repo)
-                kind = 'official-cli-snapshot' if tool == 'bmad-method' else 'local-snapshot'
+                kind = 'local-snapshot'
             record = {'repository': repo_name, 'version': version, 'filename': filename, 'entryRoot': prefix,
                       'sourceKind': kind, **identity, 'archiveSha256': archive_sha,
                       'treeSha256': digest(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()),

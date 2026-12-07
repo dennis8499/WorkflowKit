@@ -1,21 +1,21 @@
 # WorkflowKit
 
-WorkflowKit 1.13.2 是可離線安裝的 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.2、MergeReviewer 0.27.2、ReleaseReviewer 0.13.0、CommitReviewer 0.1.1、Output Style 與 BMAD 6.12.4。
+WorkflowKit 1.14.0 是可離線安裝的 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.2、MergeReviewer 0.27.2、ReleaseReviewer 0.13.0、CommitReviewer 0.1.1、Output Style 與 BMAD 7.2.0。
 
-本機候選的三個更新來源由 [來源快照](resources/offline-tools/source-snapshots.json) 記錄提交與 SHA-256。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
+隨附工具的上游提交與附件 SHA-256 記錄在 [來源快照](resources/offline-tools/source-snapshots.json)。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
 
 ## 安裝
 
-需要 Python 3.11+。解壓正式附件 `gitlab-workspace-kit-1.13.2.zip`，在 `workflow-kit/` 執行下列命令。[WorkflowKit 1.13.2 正式附件](https://github.com/dennis8499/WorkflowKit/releases/tag/v1.13.2)
+需要 Python 3.11+。解壓 `gitlab-workspace-kit-1.14.0.zip`，在 `workflow-kit/` 執行下列命令。從 BMAD 6 切換時，請在清除舊安裝後重建，或選擇新的目錄。[WorkflowKit 1.14.0 正式附件](https://github.com/dennis8499/WorkflowKit/releases/tag/v1.14.0)
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.13.2
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.14.0
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 
-可用 `--profile repository` 明確指定單一 Repo。Group 使用共用 BMAD runtime，子 Repo 工作時傳入其明確路徑。已有外部 BMAD 時，安裝器保留原 runtime，並以 `status` 回報 `external`。隨附工具透過安裝根的 `.agents/gitlab-workspace-kit/run.py` 執行。BMAD 執行需要 `uv`，Wiki 圖表發佈需要 Node.js 18+ 與本機瀏覽器。
+可用 `--profile repository` 明確指定單一 Repo。Group 使用共用 BMAD runtime，子 Repo 工作時傳入其明確路徑。已有外部 BMAD 時，安裝器保留原 runtime，並以 `status` 回報 `external`。隨附工具透過安裝根的 `.agents/gitlab-workspace-kit/run.py` 執行。BMAD 執行需要已安裝的 `uv`，隨附 Python 依賴由本機套件提供。Wiki 圖表發佈需要 Node.js 18+ 與本機瀏覽器。
 
 ## 選擇工作流程
 
@@ -27,7 +27,7 @@ python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 | 檢查分支差異中的缺陷或部署風險 | `$merge-reviewer`、`$release-reviewer` |
 | 調整本次回覆或產物的呈現方式 | `$output-style` |
 
-工作台提供 **開始明確變更**、**繼續既有工作**、**查看進度與下一步**。Build Auto 需明確選用、同步子代理及本機提交探測通過。GitLab 綁定交付由工作台確認實際成果。Reviewer 在 `review-reports/` 留下原生報告，恢復時沿用原 request、固定 SHA 和已存草稿。
+工作台提供 **開始明確變更**、**繼續既有工作**、**查看進度與下一步**。BMAD 預設將工作項目與計畫保存在 `_bmad-output/`。使用 `$bmad` 選擇 initiative，或用 `$bmad-agent-po` 查看 ticket board。`built` 表示待審查，`done` 表示已驗收。Build Auto 需明確選用、同步子代理及本機提交探測通過。GitLab 綁定交付由工作台確認實際成果。Reviewer 在 `review-reports/` 留下原生報告，恢復時沿用原 request、固定 SHA 和已存草稿。
 
 工作台的 **BA 邏輯驗證** 使用 installer API 2，在 Windows x64 為 Python 3.11 或 3.14 建立專用環境。離線 wheel 放在 `.gitlab-workspace/runtime/ba-verification/wheelhouse/`，供安裝與修復使用。
 

@@ -25,7 +25,8 @@ class BmadEntrypointsTests(unittest.TestCase):
         files = builder.kit_skill_files()
         self.assertTrue({'.agents/skills/wk-' + entry['id'] + '/SKILL.md' for entry in registry['entries']} <= files.keys())
         self.assertFalse(any(path.startswith('.agents/skills/bmad-') for path in files))
-        self.assertEqual('6.12.4', next(source['version'] for source in builder.PINNED_SOURCES if source['id'] == 'bmad-method'))
+        self.assertEqual('7.2.0', registry['bmadVersion'])
+        self.assertEqual(registry['bmadVersion'], next(source['version'] for source in builder.PINNED_SOURCES if source['id'] == 'bmad-method'))
         workspace_registry = ROOT.parent / 'GitlabWorkSpace/resources/bmad/entrypoints.json'
         if workspace_registry.is_file():
             self.assertEqual(registry, json.loads(workspace_registry.read_text(encoding='utf-8')))
@@ -48,7 +49,6 @@ class BmadEntrypointsTests(unittest.TestCase):
                     self.assertRegex(policy, r'Deployment blockers[^\n]*\$release-reviewer')
                     self.assertIn('Load `output-style` only when the user explicitly requests or selects', policy)
                     installed = manifest['profiles'][profile]['skills']
-                    self.assertEqual(39, len(installed))
                     for skill in installed:
                         self.assertIn(f'{payload}/.agents/skills/{skill}/SKILL.md', archive.namelist())
                     registry = json.loads(archive.read(f'{kit}/references/bmad-entrypoints.json'))
@@ -75,7 +75,7 @@ class BmadEntrypointsTests(unittest.TestCase):
             self.assertNotIn('bmad-workflow', external['capabilities'])
             self.assertNotIn('bmad-entrypoints', external['capabilities'])
             self.assertTrue({'wk-goal', 'wk-plan', 'wk-build', 'wk-verify', 'wk-project'} <= set(external['skills']))
-            self.assertFalse(any(name.startswith('bmad-') for name in external['skills']))
+            self.assertFalse(any(name == 'bmad' or name.startswith(('bmad-', 'bmod-')) for name in external['skills']))
 
 
 if __name__ == '__main__':

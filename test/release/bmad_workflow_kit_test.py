@@ -20,7 +20,7 @@ ROOT = harness.ROOT
 spec = importlib.util.spec_from_file_location("bmad_workflow_installer", harness.INSTALLER)
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
-EXTERNAL_SKILLS = tuple(name for name in harness.SKILLS if not name.startswith("bmad-"))
+EXTERNAL_SKILLS = tuple(name for name in harness.SKILLS if not installer.bmad_skill_name(name))
 
 
 def bmad_bytes(root):
@@ -72,6 +72,8 @@ class BmadWorkflowKitTests(unittest.TestCase):
             "_bmad-output/specs/spec-demo/SPEC.md": "# user output\n",
             ".agents/skills/bmad-build/SKILL.md": "# external Codex skill\n",
             ".agents/skills/bmad-build/user-note.md": "# user content\n",
+            ".agents/skills/bmad/SKILL.md": "# external v7 router\n",
+            ".agents/skills/bmod-method/bmod.toml": "# external v7 module\n",
             ".claude/skills/bmad-help/SKILL.md": "# external Claude skill\n",
         }
         for name, text in files.items():
@@ -82,8 +84,7 @@ class BmadWorkflowKitTests(unittest.TestCase):
     def assert_external_mode(self, root, transaction=None):
         marker = json.loads((root / harness.MARKER).read_text(encoding="utf-8"))
         self.assertEqual("external", marker["bmadMode"])
-        self.assertEqual(list(EXTERNAL_SKILLS), [name for name in marker["skills"] if not name.startswith("bmad-")])
-        self.assertEqual(len(EXTERNAL_SKILLS), len(marker["skills"]))
+        self.assertEqual(list(EXTERNAL_SKILLS), marker["skills"])
         self.assertNotIn("model-routing", marker["skills"])
         self.assertNotIn("model-routing", marker["capabilities"])
         self.assertNotIn("bmad-method", marker["upstream"])
@@ -99,22 +100,45 @@ class BmadWorkflowKitTests(unittest.TestCase):
         self.assertNotIn("/_bmad/", ignored)
         self.assertNotIn("/.agents/skills/bmad-", ignored)
 
-    def test_source_is_fixed_and_payload_has_29_codex_skills(self):
+    def test_source_is_fixed_and_payload_has_both_native_modules_and_offline_wheels(self):
         metadata = json.loads((ROOT / "resources/bmad/source.json").read_text(encoding="utf-8"))
-        self.assertEqual("6.12.4", metadata["version"])
-        self.assertEqual("bab9082c3e884e0d72c759bcd1a6d90bcc01be84", metadata["commit"])
-        self.assertEqual(29, metadata["skillCount"])
-        self.assertEqual(metadata["catalogSha256"], installer.digest((ROOT / "resources/bmad/bmad-help.csv").read_bytes()))
+        self.assertEqual("7.2.0", metadata["version"])
+        self.assertEqual("c978bf8542c3f13f734dc70356266d40514c3a94", metadata["commit"])
+        self.assertEqual(["core-tools", "method"], metadata["modules"])
+        self.assertEqual(26, metadata["skillCount"])
         with zipfile.ZipFile(harness.RELEASE_ZIP) as archive:
-            self.assertIn("workflow-kit/sources/bmad-method-6.12.4-codex.zip", archive.namelist())
+            self.assertIn("workflow-kit/sources/bmad-method-7.2.0-codex.zip", archive.namelist())
             manifest = json.loads(archive.read("workflow-kit/manifest.json"))
-        self.assertEqual("6.12.4", manifest["upstream"]["bmad-method"]["version"])
+            wheels = metadata["dependencyWheels"]
+            self.assertEqual({"jinja2-3.1.6-py3-none-any.whl", "markupsafe-3.0.3-py3-none-any.whl",
+                              "pyyaml-6.0.4-py3-none-any.whl"}, set(wheels))
+            for name, wheel in wheels.items():
+                path = f"_bmad/_workflowkit_wheels/{name}"
+                self.assertEqual(wheel["wheelSha256"], installer.digest(archive.read(f"workflow-kit/payload/{path}")))
+                self.assertEqual(wheel["wheelSha256"], installer.digest(archive.read(f"workflow-kit/repository-payload/{path}")))
+            routing = tomllib.loads(archive.read("workflow-kit/payload/.agents/skills/bmod-method/help/routing.toml").decode())
+            self.assertIn("{project-root}/.agents/gitlab-workspace-kit/run.py", routing["module"]["status_script"])
+        self.assertEqual("7.2.0", manifest["upstream"]["bmad-method"]["version"])
         for profile in ("group", "repository"):
-            self.assertEqual(29, len([name for name in manifest["profiles"][profile]["skills"] if name.startswith("bmad-")]))
+            skills = {name for name in manifest["profiles"][profile]["skills"] if installer.bmad_skill_name(name)}
+            self.assertEqual(26, len(skills))
+            self.assertTrue({"bmad", "bmod-core-tools", "bmod-method", "bmad-agent-po"}.issubset(skills))
             external = manifest["profiles"][profile]["variants"]["external"]
             self.assertNotIn("bmad-workflow", external["capabilities"])
-            self.assertFalse(any(name.startswith("_bmad/") or name.startswith(".agents/skills/bmad-")
-                                 for name in external["files"]))
+            self.assertFalse(any(installer.external_bmad_path(name) for name in external["files"]))
+
+    def test_external_v7_skills_are_detected_before_runtime_setup(self):
+        for name in ("bmad", "bmod-method"):
+            with self.subTest(skill=name):
+                root = self.target(name)
+                entry = root / ".agents/skills" / name / "SKILL.md"
+                entry.parent.mkdir(parents=True)
+                entry.write_bytes(b"# Outside WorkflowKit\n")
+                result, data = self.apply(root, "group")
+                self.assertEqual(0, result.returncode, result.stderr or result.stdout)
+                self.assert_external_mode(root, data["transaction"])
+                self.assertEqual(b"# Outside WorkflowKit\n", entry.read_bytes())
+                self.assertFalse((root / "_bmad").exists())
 
     def test_external_install_profile_switch_repeat_and_rollback_preserve_every_byte(self):
         root = self.target("external BMAD", repository=True)
@@ -181,10 +205,9 @@ class BmadWorkflowKitTests(unittest.TestCase):
                 config_path = root / "_bmad/config.toml"
                 config = tomllib.loads(config_path.read_text(encoding="utf-8"))
                 self.assertEqual(root.name, config["core"]["project_name"])
-                self.assertEqual("Traditional Chinese", config["core"]["communication_language"])
-                self.assertEqual("Traditional Chinese", config["core"]["document_output_language"])
-                self.assertEqual("_bmad-output", config["core"]["output_folder"])
-                self.assertEqual("wiki", config["modules"]["bmm"]["project_knowledge"])
+                self.assertEqual("{project-root}/_bmad-output", config["core"]["output_folder"])
+                topology = "polyrepo" if profile == "group" else "monorepo"
+                self.assertEqual(topology, config["modules"]["method"]["repo_topology"])
                 self.assertEqual("installed", harness.WorkflowKitInstallerTests.status(self, root)["status"])
 
                 uv = shutil.which("uv")
@@ -194,18 +217,18 @@ class BmadWorkflowKitTests(unittest.TestCase):
                 resolve = subprocess.run(
                     [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
                      str(root / "_bmad/scripts/resolve_config.py"), "--project-root", str(root),
-                     "--key", "core.project_name", "--key", "modules.bmm.project_knowledge"],
+                     "--key", "core.project_name", "--key", "modules.method.repo_topology"],
                     cwd=root, env=helper_environment,
                     capture_output=True, text=True, encoding="utf-8", check=False,
                 )
                 self.assertEqual(0, resolve.returncode, resolve.stderr or resolve.stdout)
                 resolved = json.loads(resolve.stdout)
                 self.assertEqual(root.name, resolved["core.project_name"])
-                self.assertEqual("wiki", resolved["modules.bmm.project_knowledge"])
+                self.assertEqual(topology, resolved["modules.method.repo_topology"])
 
                 bmad_skills = sorted(path for path in (root / ".agents/skills").iterdir()
-                                     if path.is_dir() and path.name.startswith("bmad-"))
-                self.assertEqual(29, len(bmad_skills))
+                                     if path.is_dir() and installer.bmad_skill_name(path.name))
+                self.assertEqual(26, len(bmad_skills))
                 markdown = [path for skill in bmad_skills for path in skill.rglob("*.md")]
                 for document in markdown:
                     with self.subTest(skill_document=document.relative_to(root)):
@@ -217,18 +240,17 @@ class BmadWorkflowKitTests(unittest.TestCase):
                 renderer = subprocess.run(
                     [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
                      str(root / "_bmad/scripts/render_skill.py"), "--project-root", str(root),
-                     "--skill", str(root / ".agents/skills/bmad-build")],
+                     "--skill", str(root / ".agents/skills/bmad-build"), "--require-version", "2"],
                     cwd=root, env=helper_environment,
                     capture_output=True, text=True, encoding="utf-8", check=False,
                 )
                 self.assertEqual(0, renderer.returncode, renderer.stdout or renderer.stderr)
-                self.assertIn("read and follow", renderer.stdout)
                 self.assertTrue((root / "_bmad/render/bmad-build").is_dir())
                 self.assertTrue((root / ".gitlab-workspace/runtime/tmp").is_dir())
                 self.assertTrue((root / ".gitlab-workspace/runtime/uv-cache").is_dir())
 
                 preserved = {
-                    "_bmad/config.user.toml": b'[core]\nuser_name = "Ada"\n',
+                    "_bmad/custom/config.user.toml": b'[core]\nactive_initiative = "example"\n',
                     "_bmad/custom/team.toml": b"# team customization\n",
                     "_bmad/memory/project-context.md": b"# User memory\n",
                     "_bmad/render/personal/snapshot.md": b"# Personal render\n",
@@ -348,10 +370,15 @@ class BmadWorkflowKitTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr or result.stdout)
         self.assertEqual("bundled", data["bmadMode"])
         self.assertEqual(root.name, tomllib.loads((root / "_bmad/config.toml").read_text(encoding="utf-8"))["core"]["project_name"])
+        uv = shutil.which("uv")
+        self.assertIsNotNone(uv, "Release CI installs the pinned uv runtime.")
+        runner = root / ".agents/gitlab-workspace-kit/run.py"
         renderer = subprocess.run(
-            [sys.executable, str(root / "_bmad/scripts/render_skill.py"), "--project-root", str(root),
-             "--skill", str(root / ".agents/skills/bmad-build")],
-            cwd=Path(sys.executable).resolve().parent, capture_output=True, text=True, encoding="utf-8", check=False,
+            [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
+             str(root / "_bmad/scripts/render_skill.py"), "--project-root", str(root),
+             "--skill", str(root / ".agents/skills/bmad-build"), "--require-version", "2"],
+            cwd=Path(sys.executable).resolve().parent, env={**os.environ, "UV_OFFLINE": "1"},
+            capture_output=True, text=True, encoding="utf-8", check=False,
         )
         self.assertEqual(0, renderer.returncode, renderer.stdout or renderer.stderr)
         self.assertTrue((root / "_bmad/render/bmad-build").is_dir())

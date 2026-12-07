@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import hashlib
 import io
@@ -9,24 +10,33 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import tomllib
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ROOT = ROOT.parent / "BMAD-METHOD"
+VERSION = "7.2.0"
+COMMIT = "c978bf8542c3f13f734dc70356266d40514c3a94"
+MODULES = ("core-tools", "method")
+SOURCE_ROOT = ROOT / ".tmp" / f"bmad-method-v{VERSION}"
 SOURCE_DIR = ROOT / "resources" / "offline-tools" / "sources"
-SOURCE_FILE = SOURCE_DIR / "bmad-method-6.12.4-source.zip"
-PAYLOAD_FILE = SOURCE_DIR / "bmad-method-6.12.4-codex.zip"
+SOURCE_FILE = SOURCE_DIR / f"bmad-method-{VERSION}-source.zip"
+PAYLOAD_FILE = SOURCE_DIR / f"bmad-method-{VERSION}-codex.zip"
 METADATA_FILE = ROOT / "resources" / "bmad" / "source.json"
-VERSION = "6.12.4"
-COMMIT = "bab9082c3e884e0d72c759bcd1a6d90bcc01be84"
-SOURCE_PREFIX = "BMAD-METHOD-6.12.4/"
-PAYLOAD_PREFIX = "bmad-method-6.12.4-codex/"
-NORMALIZED_INSTALL_TIME = "2026-10-14T21:19:19.000Z"
+SOURCE_PREFIX = f"BMAD-METHOD-{VERSION}/"
+PAYLOAD_PREFIX = f"bmad-method-{VERSION}-codex/"
+DEPENDENCIES = (
+    ("pyyaml", "6.0.4", "pyyaml-6.0.4.tar.gz",
+     "e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a", "lib", {"yaml", "_yaml"}),
+    ("jinja2", "3.1.6", "jinja2-3.1.6-py3-none-any.whl",
+     "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", "", set()),
+    ("markupsafe", "3.0.3", "markupsafe-3.0.3.tar.gz",
+     "722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698", "src", {"markupsafe"}),
+)
 MAX_FILES = 12000
 MAX_EXPANDED_BYTES = 400 * 1024 * 1024
 
@@ -63,7 +73,7 @@ def atomic_write(path: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def make_zip(entries: dict[str, bytes], path: Path, prefix: str) -> bytes:
+def zip_entries(entries: dict[str, bytes], prefix: str = "") -> bytes:
     if not entries or len(entries) > MAX_FILES or sum(map(len, entries.values())) > MAX_EXPANDED_BYTES:
         raise ValueError("BMAD source snapshot exceeds package limits.")
     output = io.BytesIO()
@@ -75,7 +85,11 @@ def make_zip(entries: dict[str, bytes], path: Path, prefix: str) -> bytes:
             info.external_attr = 0o100644 << 16
             compressor = zipfile.ZIP_DEFLATED if len(content) > 512 else zipfile.ZIP_STORED
             archive.writestr(info, content, compress_type=compressor, compresslevel=9)
-    data = output.getvalue()
+    return output.getvalue()
+
+
+def make_zip(entries: dict[str, bytes], path: Path, prefix: str) -> bytes:
+    data = zip_entries(entries, prefix)
     atomic_write(path, data)
     return data
 
@@ -127,9 +141,8 @@ def source_from_checkout(source_root: Path) -> tuple[dict[str, bytes], set[str],
     commit = git("rev-parse", "HEAD")
     if commit != COMMIT:
         raise ValueError(f"Expected BMAD commit {COMMIT}, found {commit}.")
-    package = json.loads((source_root / "package.json").read_text(encoding="utf-8"))
-    if (package.get("name"), package.get("version"), package.get("license")) != ("bmad-method", VERSION, "MIT"):
-        raise ValueError("Official BMAD package metadata differs from the pinned release.")
+    if git("-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=no"):
+        raise ValueError("The pinned official BMAD checkout contains tracked changes.")
     raw = subprocess.check_output(["git", "-c", f"safe.directory={source_root.resolve()}", "-C", str(source_root),
                                    "archive", "--format=zip", "--prefix=" + SOURCE_PREFIX, "HEAD"])
     temporary = SOURCE_DIR / f".bmad-source-{os.getpid()}.zip"
@@ -141,141 +154,140 @@ def source_from_checkout(source_root: Path) -> tuple[dict[str, bytes], set[str],
         temporary.unlink(missing_ok=True)
 
 
-def normalize_manifest(data: bytes) -> bytes:
-    text = data.decode("utf-8")
-    text = re.sub(r"(?m)^(\s*(?:installDate|lastUpdated):\s*).+$",
-                  lambda match: match.group(1) + NORMALIZED_INSTALL_TIME, text)
-    return text.encode("utf-8")
+def pinned_dependency(path: Path, expected_hash: str) -> bytes:
+    data = path.read_bytes()
+    if digest(data) != expected_hash:
+        raise ValueError(f"Dependency source does not match its PyPI pin: {path.name}")
+    return data
 
 
-def normalize_config(data: bytes) -> bytes:
-    text = data.decode("utf-8")
-    for key, value in (("project_name", "WorkflowKitProject"),
-                       ("communication_language", "Traditional Chinese")):
-        pattern = re.compile(r"(?m)^" + re.escape(key) + r"\s*=\s*.+$")
-        if len(pattern.findall(text)) != 1:
-            raise ValueError(f"BMAD config must contain exactly one {key} assignment.")
-        text = pattern.sub(f'{key} = {json.dumps(value, ensure_ascii=False)}', text)
-    return text.encode("utf-8")
-
-
-def rewrite_files_manifest(data: bytes, files: dict[str, bytes]) -> bytes:
-    reader = csv.DictReader(io.StringIO(data.decode("utf-8"), newline=""))
-    fields = reader.fieldnames
-    if fields != ["type", "name", "module", "path", "hash"]:
-        raise ValueError("Unknown official BMAD files-manifest schema.")
-    rows = list(reader)
-    for row in rows:
-        packaged_path = "_bmad/" + row["path"]
-        if packaged_path in files:
-            row["hash"] = digest(files[packaged_path])
-    if not any(row["path"] == "config.toml" for row in rows):
-        raise ValueError("Official BMAD files-manifest omits the project config.")
+def pure_wheel(sdist: bytes, distribution: str, version: str, library: str,
+               package_names: set[str]) -> bytes:
+    """Pack the unmodified Python implementation and metadata from a verified sdist."""
+    prefix = f"{distribution}-{version}/"
+    metadata = f"{distribution}-{version}.dist-info"
+    files: dict[str, bytes] = {}
+    with tarfile.open(fileobj=io.BytesIO(sdist), mode="r:gz") as archive:
+        for member in archive:
+            name = checked_path(member.name)
+            if not member.isfile() or not name.startswith(prefix):
+                continue
+            relative = name.removeprefix(prefix)
+            package_path = PurePosixPath(relative.removeprefix(library + "/"))
+            if relative == "PKG-INFO":
+                destination = f"{metadata}/METADATA"
+            elif relative in ("LICENSE", "LICENSE.txt", "LICENSE.rst"):
+                destination = f"{metadata}/licenses/{relative}"
+            elif (relative.startswith(library + "/") and package_path.parts[0] in package_names
+                  and (package_path.suffix in (".py", ".pyi") or package_path.name == "py.typed")):
+                destination = package_path.as_posix()
+            else:
+                continue
+            stream = archive.extractfile(member)
+            if destination in files or stream is None:
+                raise ValueError(f"Invalid wheel input: {name}")
+            files[destination] = stream.read()
+    if (not all(f"{name}/__init__.py" in files for name in package_names)
+            or f"{metadata}/METADATA" not in files
+            or not any(name.startswith(f"{metadata}/licenses/") for name in files)):
+        raise ValueError(f"PyPI source omits the pure Python package or its distribution metadata: {distribution}")
+    files[f"{metadata}/WHEEL"] = (
+        "Wheel-Version: 1.0\nGenerator: WorkflowKit\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+    ).encode("ascii")
+    record_path = f"{metadata}/RECORD"
     output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=fields, quoting=csv.QUOTE_ALL, lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue().encode("utf-8")
+    writer = csv.writer(output, lineterminator="\n")
+    for name, content in sorted(files.items()):
+        checksum = base64.urlsafe_b64encode(hashlib.sha256(content).digest()).rstrip(b"=").decode("ascii")
+        writer.writerow((name, "sha256=" + checksum, len(content)))
+    writer.writerow((record_path, "", ""))
+    files[record_path] = output.getvalue().encode("utf-8")
+    return zip_entries(files)
 
 
-def patch_extended_path_imports(files: dict[str, bytes]) -> None:
-    bootstrap = r'''if sys.platform == "win32" and str(Path(__file__).resolve().parent).startswith("\\\\?\\"):
-    import importlib.util
-
-    _config_utils_spec = importlib.util.spec_from_file_location(
-        "config_utils", Path(__file__).resolve().with_name("config_utils.py")
-    )
-    if _config_utils_spec is None or _config_utils_spec.loader is None:
-        raise RuntimeError("BMAD config_utils.py is missing beside this script")
-    _config_utils_module = importlib.util.module_from_spec(_config_utils_spec)
-    sys.modules["config_utils"] = _config_utils_module
-    _config_utils_spec.loader.exec_module(_config_utils_module)
-'''
-    anchors = {
-        "_bmad/scripts/resolve_config.py": "try:\n    from config_utils import ConfigError, load_central_config\n",
-        "_bmad/scripts/render_skill.py": "from config_utils import ConfigError, load_central_config, load_customization, load_toml\n",
-        "_bmad/scripts/resolve_customization.py": "try:\n    from config_utils import ConfigError, load_customization\n",
-    }
-    for path, anchor in anchors.items():
-        text = files[path].decode("utf-8")
-        newline = "\r\n" if "\r\n" in text else "\n"
-        anchor = anchor.replace("\n", newline)
-        if text.count(anchor) != 1:
-            raise ValueError(f"Pinned BMAD script changed its config_utils import: {path}")
-        files[path] = text.replace(anchor, bootstrap.replace("\n", newline) + newline + anchor, 1).encode("utf-8")
+def validate_runtime_dependencies(files: dict[str, bytes]) -> None:
+    expected = {"pyyaml>=6.0.2,<7", "jinja2>=3.1"}
+    actual = set()
+    for name, content in files.items():
+        if name.endswith(".py"):
+            lines = content.decode("utf-8").splitlines()
+            if "# /// script" not in lines:
+                continue
+            start = lines.index("# /// script") + 1
+            end = lines.index("# ///", start)
+            block = "\n".join(line.removeprefix("#").removeprefix(" ") for line in lines[start:end])
+            actual.update(tomllib.loads(block).get("dependencies", ()))
+    if actual != expected:
+        raise ValueError(f"Unhandled runtime dependencies in pinned BMAD: {sorted(actual)}")
 
 
 def install_bmad(source: dict[str, bytes], source_links: set[str], scratch: Path) -> dict[str, bytes]:
-    source_root = scratch / "source"
-    project_root = scratch / "project"
-    source_root.mkdir(parents=True)
-    project_root.mkdir(parents=True)
-    for name, content in source.items():
-        if name in source_links:
-            continue
-        target = source_root / checked_path(name)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(content)
-    lockfile = source_root / "package-lock.json"
-    if not lockfile.is_file():
-        raise ValueError("Pinned official package-lock.json is missing.")
-    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
-    node = shutil.which("node")
-    if not npm or not node:
-        raise ValueError("Maintainer source preparation requires Node.js 20.12+ and npm.")
-    npm_args = ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"]
-    subprocess.run([npm, *npm_args], cwd=source_root, check=True,
-                   shell=os.name == "nt", stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                   text=True, encoding="utf-8")
-    command = [node, "tools/installer/bmad-cli.js", "install", "--directory", str(project_root),
-               "--modules", "bmm", "--tools", "codex", "--user-name", "BMad",
-               "--communication-language", "Traditional Chinese", "--document-output-language", "Traditional Chinese",
-               "--output-folder", "_bmad-output", "--set", "bmm.project_knowledge=wiki", "--yes", "--no-shims"]
-    environment = os.environ.copy()
-    environment["NO_COLOR"] = "1"
-    subprocess.run(command, cwd=source_root, env=environment, check=True,
-                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
-
-    files: dict[str, bytes] = {}
-    for relative_root, target_prefix in ((project_root / "_bmad", "_bmad"),
-                                         (project_root / ".agents" / "skills", ".agents/skills")):
-        if not relative_root.is_dir() or relative_root.is_symlink():
-            raise ValueError(f"Official Codex installation omitted {relative_root.name}.")
-        for path in sorted(relative_root.rglob("*")):
-            if path.is_symlink():
-                raise ValueError(f"Generated BMAD installation contains a link: {path}")
-            if not path.is_file() or "__pycache__" in path.parts or path.suffix in (".pyc", ".pyo"):
-                continue
-            relative = path.relative_to(project_root).as_posix()
-            if relative in {"_bmad/config.user.toml", "_bmad/custom/config.toml", "_bmad/custom/config.user.toml"}:
-                continue
-            files[checked_path(relative)] = path.read_bytes()
-    license_files = {"LICENSE": "_bmad/_licenses/LICENSE", "TRADEMARK.md": "_bmad/_licenses/TRADEMARK.md"}
-    for source_name, destination in license_files.items():
-        if source_name not in source:
-            raise ValueError(f"Pinned BMAD release omits {source_name}.")
-        files[destination] = source[source_name]
-
-    config_path = "_bmad/config.toml"
-    metadata_path = "_bmad/_config/manifest.yaml"
-    files[config_path] = normalize_config(files[config_path])
-    files[metadata_path] = normalize_manifest(files[metadata_path])
-    patch_extended_path_imports(files)
-    files["_bmad/_config/files-manifest.csv"] = rewrite_files_manifest(
-        files["_bmad/_config/files-manifest.csv"], files)
-    if "_bmad/_config/bmad-help.csv" not in files:
-        raise ValueError("Official BMAD Codex installation omitted its help catalog.")
-    skill_names = {PurePosixPath(name).parts[2] for name in files
-                   if name.startswith(".agents/skills/") and len(PurePosixPath(name).parts) > 3}
-    if len(skill_names) != 29 or not {"bmad-help", "bmad-build", "bmad-project-context"}.issubset(skill_names):
-        raise ValueError(f"Expected the 29 non-shim BMAD Core+BMM skills; found {len(skill_names)}.")
+    project = scratch / "WorkflowKitProject"
+    skills = project / ".agents/skills"
+    for code in MODULES:
+        record = f"bmod-{code}"
+        prefix = f"skills/{code}/"
+        module = tomllib.loads(source[f"{prefix}{record}/bmod.toml"].decode("utf-8"))["bmod"]
+        if (module["code"], module["version"]) != (code, VERSION):
+            raise ValueError(f"Unexpected official module identity: {record}")
+        inventory = {record, *module["skills"]}
+        selected = {name.removeprefix(prefix): content for name, content in source.items()
+                    if name.startswith(prefix) and name.removeprefix(prefix).split("/", 1)[0] in inventory}
+        if (any(prefix + name in source_links for name in selected)
+                or {name.split("/", 1)[0] for name in selected if name.endswith("/SKILL.md")} != inventory):
+            raise ValueError(f"Invalid upstream skill files: {record}")
+        for name, content in selected.items():
+            destination = skills / checked_path(name)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if name.endswith("/bmod.toml"):
+                content = re.sub(
+                    rb'(?m)^(update_source|source) = "github:bmad-code-org/BMAD-METHOD/skills/(core-tools|method)"$',
+                    rb'\1 = "file:.agents/skills"', content,
+                )
+            destination.write_bytes(content)
+    answers = scratch / "module-answers.toml"
+    answers.write_text('[modules."core-tools"]\ndesign_system = ""\n[modules.method]\nrepo_topology = "polyrepo"\n',
+                       encoding="utf-8")
+    skill = skills / "bmad"
+    completed = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(skill / "scripts/setup.py"), "--project-root", str(project),
+         "--skill", str(skill), "--root", str(skills), "--module-answers", str(answers)],
+        cwd=project, capture_output=True, text=True, encoding="utf-8",
+    )
+    if completed.returncode:
+        raise ValueError(f"Official BMAD setup failed: {completed.stderr.strip() or completed.stdout.strip()}")
+    report = json.loads(completed.stdout)
+    if report.get("unmet_requirements") or report.get("config_questions"):
+        raise ValueError(f"Official BMAD setup left pending requirements: {report}")
+    files = {path.relative_to(project).as_posix(): path.read_bytes()
+             for directory in (project / "_bmad", skills) for path in directory.rglob("*")
+             if path.is_file() and "__pycache__" not in path.parts}
+    if ("_bmad/config.toml" not in files or "_bmad/method/scripts/tickets.py" not in files
+            or "_bmad/scripts/render_skill.py" not in files):
+        raise ValueError("Official BMAD setup did not install the expected runtime.")
+    validate_runtime_dependencies(files)
+    for license_name in ("LICENSE", "TRADEMARK.md"):
+        files[f"_bmad/_licenses/{license_name}"] = source[license_name]
     return files
+
+
+def dependency_files(inputs: Path) -> tuple[dict[str, bytes], dict[str, dict[str, str]]]:
+    files, provenance = {}, {}
+    for distribution, version, filename, checksum, library, packages in DEPENDENCIES:
+        original = pinned_dependency(inputs / filename, checksum)
+        wheel = pure_wheel(original, distribution, version, library, packages) if library else original
+        name = f"{distribution}-{version}-py3-none-any.whl"
+        files[f"_bmad/_workflowkit_wheels/{name}"] = wheel
+        provenance[name] = {"source": filename, "sourceSha256": checksum, "wheelSha256": digest(wheel)}
+    return files, provenance
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=SOURCE_ROOT,
-                        help="Clean BMAD-METHOD v6.12.4 checkout at the pinned commit")
+                        help="Clean pinned official BMAD checkout")
+    parser.add_argument("--dependency-sources", type=Path, default=ROOT / ".tmp",
+                        help="Directory of the pinned PyPI source files")
     args = parser.parse_args()
     try:
         source, source_links, source_archive = source_from_checkout(args.source_root.resolve())
@@ -283,43 +295,47 @@ def main() -> int:
         scratch_root.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="bmad-method-source-", dir=scratch_root) as temporary:
             payload = install_bmad(source, source_links, Path(temporary))
+        wheels, wheel_provenance = dependency_files(args.dependency_sources.resolve())
+        payload.update(wheels)
         SOURCE_DIR.mkdir(parents=True, exist_ok=True)
         atomic_write(SOURCE_FILE, source_archive)
         payload_archive = make_zip(payload, PAYLOAD_FILE, PAYLOAD_PREFIX)
         hashes = {name: digest(content) for name, content in sorted(source.items())}
         payload_hashes = {name: digest(content) for name, content in sorted(payload.items())}
-        source_tree_digest = digest(canonical_json(hashes))
-        payload_tree_digest = digest(canonical_json(payload_hashes))
-        metadata = json.loads(METADATA_FILE.read_text(encoding="utf-8"))
-        if metadata.get("commit") != COMMIT or metadata.get("version") != VERSION:
-            raise ValueError("Existing BMAD provenance metadata differs from the pinned release.")
-        metadata.update({
+        skills = {PurePosixPath(name).parts[2] for name in payload if name.startswith(".agents/skills/")}
+        repository = "https://github.com/bmad-code-org/BMAD-METHOD"
+        metadata = {
+            "schema": "gitlab-workspace-bmad-source/v1",
+            "id": "bmad-method",
+            "version": VERSION,
+            "commit": COMMIT,
+            "repository": repository,
+            "sourceUrl": f"{repository}/tree/{COMMIT}",
+            "releaseUrl": f"{repository}/releases/tag/v{VERSION}",
+            "documentationUrl": f"{repository}/blob/v{VERSION}/docs/start/install-bmad.md",
             "sourceKind": "official-git-archive",
             "officialArchive": SOURCE_FILE.name,
             "officialArchiveSha256": digest(source_archive),
-            "sourceTreeSha256": source_tree_digest,
+            "sourceTreeSha256": digest(canonical_json(hashes)),
             "sourceFileCount": len(hashes),
             "sourceSymlinks": sorted(source_links),
-            "lockfileSha256": digest(source["package-lock.json"]),
+            "lockfileSha256": digest(source["uv.lock"]),
             "codexArchive": PAYLOAD_FILE.name,
             "codexArchiveSha256": digest(payload_archive),
-            "codexTreeSha256": payload_tree_digest,
+            "codexTreeSha256": digest(canonical_json(payload_hashes)),
             "codexFileCount": len(payload_hashes),
-            "skillCount": 29,
-            "normalization": "workflowkit-bmad-codex/v2",
-            "compatibilityPatches": ["windows-extended-path-config-utils/v1"],
-            "normalizedInstallTime": NORMALIZED_INSTALL_TIME,
-            "defaultKnowledgeRoot": "wiki",
-            "defaultCommunicationLanguage": "Traditional Chinese",
-            "defaultDocumentLanguage": "Traditional Chinese",
-        })
+            "skillCount": len(skills),
+            "modules": list(MODULES),
+            "normalization": "workflowkit-bmad-codex/v3",
+            "dependencyWheels": wheel_provenance,
+            "license": "MIT",
+        }
         atomic_write(METADATA_FILE, (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8"))
         print(json.dumps({"ok": True, "sourceFiles": len(hashes), "sourceSha256": digest(source_archive),
                           "codexFiles": len(payload_hashes), "codexSha256": digest(payload_archive),
-                          "skills": len({PurePosixPath(name).parts[2] for name in payload if name.startswith(".agents/skills/")})},
-                         ensure_ascii=False))
+                          "skills": len(skills)}))
         return 0
-    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile, tarfile.TarError) as error:
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         return 1
 

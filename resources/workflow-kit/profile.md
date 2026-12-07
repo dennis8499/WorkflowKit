@@ -12,7 +12,7 @@ Run local Python, Node.js and `uv` helpers through the absolute installation run
 
 For branch reviews, read [reviewer execution](references/reviewer-execution.md). For a supplied `ReviewLaunchRequest/v1`, use its bound command and read [review launch](references/review-launch.md). Preserve fixed model settings, snapshots, draft format and native receipts. CommitReviewer can deliver findings or pending checks with exit 3. The developer owns Stage, Commit, Rebase, Push and MR creation for that workflow.
 
-Use [BMAD execution](references/bmad-execution.md) for the selected stage's runtime, source and delivery. Keep source, installation and task output roots distinct. Use installed capabilities in external mode. Host confirmation applies to actual GitLab-bound deliverables and project-rule diffs.
+Use [BMAD execution](references/bmad-execution.md) when selecting or running a native stage, resuming a ticket, or handing off a BMAD deliverable.
 
 Install or recover the suite transactionally with the verified manifest. Read [managed tool cleanup](legacy-cleanup.md) for retired files, ownership conflicts or an interrupted upgrade. Preserve user files and settings.
 

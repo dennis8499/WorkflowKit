@@ -9,6 +9,7 @@ import re
 import stat
 import tarfile
 import tempfile
+import tomllib
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -55,11 +56,11 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'sha256': 'd41a756c415b3d41ce4b27f97970e56dabccc5e8415cec04d799886be1bbffce'},
  {'id': 'bmad-method',
   'repository': 'bmad-code-org/BMAD-METHOD',
-  'asset': 'bmad-method-6.12.4-codex.zip',
-  'filename': 'bmad-method-6.12.4-codex.zip',
-  'version': '6.12.4',
-  'sha256': '2df571533da6b8938c08abbdb1b4d208a7f4586e404e4c74e40027b126d4f057',
-  'root': 'bmad-method-6.12.4-codex'})
+  'asset': 'bmad-method-7.2.0-codex.zip',
+  'filename': 'bmad-method-7.2.0-codex.zip',
+  'version': '7.2.0',
+  'sha256': '49b2c98dce5c8c112c75b1539781b5a4e7749aac16621f7b37152906c39f7c69',
+  'root': 'bmad-method-7.2.0-codex'})
 
 
 def digest(data: bytes) -> str:
@@ -75,7 +76,7 @@ def source_summary(upstream: dict[str, dict[str, str]]) -> list[str]:
         f"Native MergeReviewer {upstream['merge-reviewer']['version']} accepts one Repo and explicit base/head branches. Its own start/step/check/finish/status/cancel facade keeps MergeReviewSession/v1 jobs. The Skill agent applies Code Review defect criteria to the diff and evidence-linked consumers after start freezes base/head and all peer Repos' current local HEADs. It writes one Traditional Chinese report beginning with the conclusion and following the native five-section layout under the selected Repo's review-reports/ with 8-character commit IDs in the filename and full evidence validation.",
         f"Native ReleaseReviewer {upstream['release-reviewer']['version']} accepts one Repo and explicit base/head branches. Its own start/step/check/finish/status/cancel facade keeps ReleaseReviewSession/v1 jobs in an independent runtime. The Skill agent reviews diff-linked blockers and deployment dependencies using base/head and all peer Repos' current local HEADs frozen by start. It writes one Traditional Chinese report beginning with the conclusion and following the native five-section layout with an editable manual checklist under the selected Repo's review-reports/.",
         f"Native CommitReviewer {upstream['commit-reviewer']['version']} prepares staged Commit messages and checks MR readiness with its native inspect/verify/report CLI. It preserves fixed SHA evidence and manual confirmations, saves Traditional Chinese reports under the selected Repo review-reports/, and uses the current Codex model settings.",
-        f"Official BMAD Method {upstream['bmad-method']['version']} includes the pinned Codex Core and BMM Skills, shared runtime and manifests. Its native `_bmad` runtime and `.agents/skills/bmad-*` entries are a separately verifiable workflow component with a bundled or external installation mode.",
+        f"Official BMAD Method {upstream['bmad-method']['version']} includes the pinned Codex Core Tools and Method skills, module records, shared runtime and offline Python wheels. The BMAD component supports bundled and external installations.",
     ]
 
 
@@ -190,7 +191,7 @@ def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
         "PROFILE_HASHES": manifest["customProfile"]["files"],
         "BMAD_RUNTIME_FILES": manifest["profiles"]["group"]["bmadFiles"],
         "BMAD_CONFIG_TEMPLATE": payload_files["payload/_bmad/config.toml"].decode("utf-8"),
-        "BMAD_FILES_MANIFEST_TEMPLATE": payload_files["payload/_bmad/_config/files-manifest.csv"].decode("utf-8"),
+        "BMAD_FILES_MANIFEST_TEMPLATE": None,
         "SOURCE_SUMMARY": manifest["sourceSummary"],
         "SPECIAL_RULES": manifest["customProfile"]["specialRules"],
         "AGENT_BLOCK_SHA256": digest((PROFILE / "group-instructions.md").read_text(encoding="utf-8").strip().encode("utf-8")),
@@ -264,20 +265,32 @@ def apply_overlay(files: dict[str, bytes], overlay_id: str, overlay_root: Path,
     return {"added": added, "replaced": replaced}
 
 
+def bmad_skill(name: str) -> bool:
+    return name == "bmad" or name.startswith(("bmad-", "bmod-"))
+
+
+def bmad_skill_path(name: str) -> bool:
+    parts = name.split("/")
+    return len(parts) > 2 and parts[:2] == [".agents", "skills"] and bmad_skill(parts[2])
+
+
 def apply_bmad_runner_overlay(files: dict[str, bytes]) -> dict[str, object]:
     """Route every bundled BMAD markdown uv invocation through the shared runner."""
     replaced: dict[str, dict[str, str]] = {}
-    prefix = "payload/.agents/skills/bmad-"
     wrapper = 'python -X utf8 -B "{skill-root}/../../gitlab-workspace-kit/run.py" -- uv run'
     for payload_path, data in sorted(list(files.items())):
-        if not payload_path.startswith(prefix) or not payload_path.endswith(".md"):
+        relative = payload_path.removeprefix("payload/")
+        if not bmad_skill_path(relative) or not relative.endswith((".md", "/help/routing.toml")):
             continue
         text = data.decode("utf-8")
-        updated, count = re.subn(r"\buv run\b", wrapper, text)
+        if relative.endswith(".md"):
+            updated, count = re.subn(r"\buv run\b", wrapper, text)
+        else:
+            status_wrapper = 'python -X utf8 -B "{project-root}/.agents/gitlab-workspace-kit/run.py" -- uv run'
+            updated, count = re.subn(r"(?m)(?<=^status_script = ')uv run\b", status_wrapper, text)
         if not count:
             continue
         updated_data = updated.encode("utf-8")
-        relative = payload_path.removeprefix("payload/")
         replaced[relative] = {
             "upstream_sha256": digest(data),
             "overlay_sha256": digest(updated_data),
@@ -361,20 +374,21 @@ def build(*, sync_installer: bool = False) -> dict[str, object]:
                 files[f"framework/{name}"] = data
         elif source["id"] == "bmad-method":
             skill_files = {name: data for name, data in selected.items()
-                           if name.startswith(".agents/skills/bmad-")}
+                           if bmad_skill_path(name)}
             runtime_files = {name: data for name, data in selected.items()
                              if name.startswith("_bmad/")}
-            expected = set(skill_files) | set(runtime_files)
+            approved = set()
+            for code in ("core-tools", "method"):
+                record = f"bmod-{code}"
+                module = tomllib.loads(skill_files[f".agents/skills/{record}/bmod.toml"].decode("utf-8"))["bmod"]
+                if (module["code"], module["version"]) != (code, source["version"]):
+                    raise ValueError(f"Unexpected pinned BMAD module: {record}")
+                approved.update((record, *module["skills"]))
             skill_names = {PurePosixPath(name).parts[2] for name in skill_files}
-            if (len(skill_names) != 29 or "_bmad/config.toml" not in runtime_files
-                    or expected != set(selected)):
-                raise ValueError("Pinned BMAD release must contain 29 Codex Skills and its shared runtime only.")
-            for name, data in selected.items():
-                relative = name
-                if relative.startswith((".agents/skills/bmad-", "_bmad/")):
-                    files[f"payload/{relative}"] = data
-                else:
-                    raise ValueError(f"BMAD archive contains an unexpected installation path: {relative}")
+            if (skill_names != approved or any(f".agents/skills/{name}/SKILL.md" not in skill_files for name in approved)
+                    or "_bmad/config.toml" not in runtime_files or set(skill_files) | set(runtime_files) != set(selected)):
+                raise ValueError("Pinned BMAD release differs from the declared Core Tools and Method inventory.")
+            files.update({f"payload/{name}": data for name, data in selected.items()})
         else:
             prefix = source["id"] + "/"
             skill_files = {name[len(prefix):]: data for name, data in selected.items() if name.startswith(prefix)}
@@ -494,8 +508,8 @@ def build(*, sync_installer: bool = False) -> dict[str, object]:
     for profile in (group_profile, repository_profile):
         if profile["overlays"]:
             external_files = {name: value for name, value in profile["files"].items()
-                              if not name.startswith(("_bmad/", ".agents/skills/bmad-"))}
-            external_skills = [name for name in profile["skills"] if not name.startswith("bmad-")]
+                              if not name.startswith("_bmad/") and not bmad_skill_path(name)}
+            external_skills = [name for name in profile["skills"] if not bmad_skill(name)]
             external_capabilities = [name for name in profile["capabilities"] if name not in ("bmad-workflow", "bmad-entrypoints")]
             external_overlays = {name: value for name, value in profile["overlays"].items()
                                  if name != "bmad-runner"}
@@ -508,8 +522,8 @@ def build(*, sync_installer: bool = False) -> dict[str, object]:
             }}
         else:
             external_files = {name: value for name, value in profile["files"].items()
-                              if not name.startswith(("_bmad/", ".agents/skills/bmad-"))}
-            external_skills = [name for name in profile["skills"] if not name.startswith("bmad-")]
+                              if not name.startswith("_bmad/") and not bmad_skill_path(name)}
+            external_skills = [name for name in profile["skills"] if not bmad_skill(name)]
             external_capabilities = [name for name in profile["capabilities"] if name not in ("bmad-workflow", "bmad-entrypoints")]
             profile["variants"] = {"external": {
                 "files": external_files,
