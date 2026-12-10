@@ -17,6 +17,7 @@ import time
 SHA = re.compile(r"[a-f0-9]{64}")
 ACTIONS = ("start", "status", "view", "check", "finish", "cancel", "preflight", "schema")
 TOOLS = {"merge-reviewer": "compact", "release-reviewer": "v3"}
+RELEASE_CAPABILITY_MANIFEST = "release-capabilities.json"
 VIEW_OPTIONS = {"--artifact", "--artifact-scope", "--pointer", "--offset", "--page-size",
                 "--string-offset", "--requests-file"}
 SKIP = {"__pycache__", ".pytest_cache", ".git"}
@@ -78,7 +79,7 @@ def verify_managed_directory(directory: Path, install_root: Path, files: dict) -
         raise ValueError("Installed helper payload differs from the managed manifest.")
 
 
-def verify_binding(binding: dict, runner: Path) -> Path:
+def verify_binding(binding: dict, runner: Path) -> tuple[Path, str | None]:
     if not isinstance(binding, dict) or binding.get("schema") != "InstalledReviewerBinding/v1" or binding.get("tool") not in tuple(TOOLS):
         raise ValueError("Review launch needs an installed Reviewer binding.")
     tool = binding["tool"]
@@ -109,10 +110,11 @@ def verify_binding(binding: dict, runner: Path) -> Path:
         supported = wrapper.get("review_launch_tools")
         if not isinstance(supported, list) or tool not in supported:
             raise ValueError("WorkflowKit runner binding lacks Release Reviewer launch support.")
-    return script
+    release_manifest_sha = dict(rows).get(RELEASE_CAPABILITY_MANIFEST) if tool == "release-reviewer" else None
+    return script, release_manifest_sha
 
 
-def load_request(path: str, expected: str, runner: Path, *, timings: dict | None = None) -> tuple[dict, Path]:
+def load_request(path: str, expected: str, runner: Path, *, timings: dict | None = None) -> tuple[dict, Path, str | None]:
     started = time.perf_counter()
     source = plain(path, file=True)
     with source.open("rb") as stream:
@@ -153,10 +155,10 @@ def load_request(path: str, expected: str, runner: Path, *, timings: dict | None
     binding = value.get("binding")
     if not isinstance(binding, dict) or binding.get("tool") != tool:
         raise ValueError("Review launch tool must match its installed binding.")
-    script = verify_binding(binding, runner)
+    script, release_manifest_sha = verify_binding(binding, runner)
     if timings is not None:
         timings["binding_seconds"] = time.perf_counter() - started
-    return value, script
+    return value, script, release_manifest_sha
 
 
 def readonly_environment() -> dict[str, str]:
@@ -200,6 +202,32 @@ def installed_capabilities(script: Path) -> dict | None:
             "capabilities_sha256": sha(path.read_bytes())}
 
 
+def installed_release_capabilities(script: Path, expected_sha: str | None) -> dict | None:
+    if expected_sha is None:
+        return None
+    path = plain(script.parent.parent / RELEASE_CAPABILITY_MANIFEST, file=True)
+    limit = 256 * 1024
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Installed Release Reviewer capability manifest exceeds the size limit.")
+    if sha(raw) != expected_sha:
+        raise ValueError("Installed Release Reviewer capability manifest differs from the verified payload.")
+    try:
+        value = json.loads(raw)
+    except ValueError as error:
+        raise ValueError("Installed Release Reviewer capability manifest is invalid.") from error
+    if (not isinstance(value, dict)
+            or set(value) != {"schema", "tool", "prepare_evidence", "updates_schema", "shared_cache_schema", "features"}
+            or value["schema"] != "ReviewCapabilities/v1" or value["tool"] != "release-reviewer"
+            or type(value["prepare_evidence"]) is not bool
+            or value["updates_schema"] != "ReleaseReviewUpdates/v1" or value["shared_cache_schema"] != "ReviewerSharedCache/v2"
+            or not isinstance(value["features"], dict)
+            or any(type(flag) is not bool for flag in value["features"].values())):
+        raise ValueError("Installed Release Reviewer capability manifest is invalid.")
+    return value
+
+
 def require_features(caps: dict, names: tuple[str, ...]) -> None:
     features = caps.get("features")
     if not isinstance(features, dict) or any(features.get(name) is not True for name in names):
@@ -237,12 +265,13 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
     parser.add_argument("--action", choices=ACTIONS, required=True)
     options, extra = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
     args = parser.parse_args(options)
-    request, script = load_request(args.review_request, args.expected_request_sha256, runner, timings=timings)
+    request, script, release_manifest_sha = load_request(
+        args.review_request, args.expected_request_sha256, runner, timings=timings)
     tool = request["tool"]
     merge = tool == "merge-reviewer"
     command = [sys.executable, "-X", "utf8", "-B", str(script)]
     phase_started = time.perf_counter()
-    caps = installed_capabilities(script)
+    caps = installed_capabilities(script) if merge else installed_release_capabilities(script, release_manifest_sha)
     capabilities_source = "verified-manifest" if caps is not None else "subprocess"
     if caps is None:
         caps = capabilities(command, tool) if not merge else capabilities(command)
@@ -308,7 +337,14 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
     if args.action in ("status", "view", "preflight", "schema"):
         environment = readonly_environment()
     else:
-        temporary, cache = prepare_runtime(runner.parent.parent.parent, None, command)
+        try:
+            temporary, cache = prepare_runtime(runner.parent.parent.parent, None, command)
+        except PermissionError as error:
+            print(json.dumps({"schema": "ReviewLaunchError/v1", "code": "launch.runtime-not-writable",
+                              "stage": "prepare_runtime", "action": args.action, "path": error.filename,
+                              "request_id": request["request_id"], "error": str(error)}, ensure_ascii=False),
+                  file=sys.stderr, flush=True)
+            return completed(2)
         environment = child_environment(temporary, cache, command)
     phase_started = time.perf_counter()
     result = subprocess.run(command, env=environment, check=False)

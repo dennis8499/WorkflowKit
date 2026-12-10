@@ -121,9 +121,17 @@ def runtime_paths(install_root: Path, requested: Path | None, command: list[str]
     if not root.is_absolute():
         root = Path.cwd() / root
     root = Path(os.path.abspath(root))
-    runtime = _check_writable_directory(root)
-    temporary = _check_writable_directory(root / "tmp")
-    cache = _check_writable_directory(root / "uv-cache")
+    checked = []
+    for directory in (root, root / "tmp", root / "uv-cache"):
+        try:
+            checked.append(_check_writable_directory(directory))
+        except PermissionError as error:
+            denied = Path(error.filename) if error.filename else directory
+            if denied.parent == directory and denied.name.startswith(".workflow-kit-probe-"):
+                denied = directory
+            raise PermissionError(error.errno, error.strerror, str(denied),
+                                  getattr(error, "winerror", None)) from error
+    _, temporary, cache = checked
     return temporary, cache
 
 

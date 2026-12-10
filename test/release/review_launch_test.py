@@ -1,8 +1,11 @@
 """Bound launch argv, read-only inspection and compatibility of the kit runner."""
 from __future__ import annotations
 
+from contextlib import redirect_stderr
+import errno
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -124,7 +127,7 @@ class ReviewLaunchTests(unittest.TestCase):
         self.assertEqual(str(self.runtime.with_name("native-workflow-kit") / "tmp"), value["temp"])
         self.assertFalse((self.runtime / "tmp").exists())
 
-    def test_release_launch_uses_native_arguments_and_keeps_inspection_readonly(self):
+    def use_release(self):
         original = self.skill
         self.skill = original.with_name("release-reviewer")
         shutil.copytree(original, self.skill)
@@ -132,12 +135,26 @@ class ReviewLaunchTests(unittest.TestCase):
         source = HELPER.replace("'schema':'MergeReviewCapabilities/v1'",
                                 "'schema':'ReviewCapabilities/v1','tool':'release-reviewer','prepare_evidence':True")
         self.script.write_text(source.replace("MergeReviewPreflight/v1", "ReleaseReviewPreflight/v1"), encoding="utf-8")
+        self.bind_release()
+
+    def bind_release(self):
         binding = self.binding()
         binding["tool"] = "release-reviewer"
         binding["workflow_kit_runner"]["review_launch_tools"] = ["merge-reviewer", "release-reviewer"]
         self.request.update(tool="release-reviewer", draft_format="v3", binding=binding)
         self.save()
         self.marker()
+
+    def write_release_manifest(self, **overrides):
+        declaration = {"schema": "ReviewCapabilities/v1", "tool": "release-reviewer", "prepare_evidence": True,
+                       "updates_schema": "ReleaseReviewUpdates/v1", "shared_cache_schema": "ReviewerSharedCache/v2",
+                       "features": {"launch_preflight": True, "read_only_inspection": True}, **overrides}
+        path = self.skill / "release-capabilities.json"
+        path.write_text(json.dumps(declaration), encoding="utf-8")
+        return path
+
+    def test_release_launch_uses_native_arguments_and_keeps_inspection_readonly(self):
+        self.use_release()
         initial = self.invoke("start")
         self.assertEqual(0, initial.returncode, initial.stderr)
         args = json.loads(initial.stdout)["args"]
@@ -146,6 +163,7 @@ class ReviewLaunchTests(unittest.TestCase):
         before = self.files()
         status = self.invoke()
         self.assertEqual(0, status.returncode, status.stderr)
+        self.assertEqual("subprocess", json.loads(status.stderr)["capabilities_source"])
         self.assertIn("--summary", json.loads(status.stdout)["args"])
         for run in (self.invoke("view", "--", "--artifact", "b" * 64),
                     self.raw("view", "--runtime-root", str(self.runtime), "--request-id",
@@ -153,6 +171,107 @@ class ReviewLaunchTests(unittest.TestCase):
             self.assertEqual(0, run.returncode, run.stderr)
             self.assertNotIn("--read-only", json.loads(run.stdout)["args"])
         self.assertEqual(before, self.files())
+
+    def test_release_manifest_skips_capability_subprocess_for_bound_inspection(self):
+        self.use_release()
+        self.write_release_manifest()
+        source = self.script.read_text(encoding="utf-8")
+        self.script.write_text(source.replace("if action=='capabilities':", "if action=='capabilities':sys.exit(81)\nif False:"),
+                               encoding="utf-8")
+        self.bind_release()
+        before = self.files()
+        for action, extra in (("status", ()), ("view", ("--", "--artifact", "b" * 64))):
+            with self.subTest(action=action):
+                result = self.invoke(action, *extra)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(action, json.loads(result.stdout)["action"])
+                self.assertEqual("verified-manifest", json.loads(result.stderr)["capabilities_source"])
+        self.assertEqual(before, self.files())
+
+    def test_release_manifest_tampering_is_rejected_before_inspection(self):
+        self.use_release()
+        self.write_release_manifest()
+        self.bind_release()
+        self.write_release_manifest(prepare_evidence=False)
+        before = self.files()
+        result = self.invoke("status")
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertEqual("", result.stdout)
+        self.assertIn("payload changed", json.loads(result.stderr)["error"])
+        self.assertEqual(before, self.files())
+
+    def test_release_manifest_uses_the_authenticated_file_digest(self):
+        self.use_release()
+        path = self.write_release_manifest()
+        expected = launch.sha(path.read_bytes())
+        self.write_release_manifest(prepare_evidence=False)
+        with self.assertRaisesRegex(ValueError, "capability manifest differs"):
+            launch.installed_release_capabilities(self.script, expected)
+
+    def test_release_manifest_invalid_or_unsupported_is_rejected_before_native_start(self):
+        self.use_release()
+        cases = (
+            ("invalid JSON", b"{", "capability manifest is invalid"),
+            ("wrong tool", {"tool": "merge-reviewer"}, "capability manifest is invalid"),
+            ("dynamic field", {"runtime_root": "foreign"}, "capability manifest is invalid"),
+            ("wrong updates protocol", {"updates_schema": "WrongUpdates/v1"}, "capability manifest is invalid"),
+            ("wrong cache protocol", {"shared_cache_schema": "WrongCache/v1"}, "capability manifest is invalid"),
+            ("nonboolean feature", {"features": {"launch_preflight": "true"}}, "capability manifest is invalid"),
+            ("no prepared capture", {"prepare_evidence": False}, "lacks prepared capture support"),
+            ("no read-only inspection", {"features": {"launch_preflight": True, "read_only_inspection": False}},
+             "lacks the required"),
+        )
+        for label, data, expected in cases:
+            with self.subTest(case=label):
+                if isinstance(data, bytes):
+                    self.write_release_manifest().write_bytes(data)
+                else:
+                    self.write_release_manifest(**data)
+                self.bind_release()
+                before = self.files()
+                result = self.invoke("start")
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertEqual("", result.stdout)
+                self.assertIn(expected, json.loads(result.stderr)["error"])
+                self.assertEqual(before, self.files())
+                self.assertFalse(self.runtime.exists())
+
+    def test_release_runtime_write_denial_identifies_the_stage_and_directory(self):
+        self.use_release()
+        spec = importlib.util.spec_from_file_location("installed_runner_under_test", self.runner)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        expected = self.runtime.with_name(self.runtime.name + "-workflow-kit") / "tmp"
+        checked = runner._check_writable_directory
+
+        cases = (("probe", str(expected / ".workflow-kit-probe-fixture"), expected),
+                 ("parent", str(expected.parent), expected.parent),
+                 ("no filename", None, expected))
+        for label, filename, denied_path in cases:
+            with self.subTest(case=label):
+                def deny_temp(directory):
+                    if directory == expected:
+                        raise PermissionError(errno.EACCES, "access denied", filename)
+                    return checked(directory)
+
+                stderr = io.StringIO()
+                before = self.files()
+                with mock.patch.object(runner, "_check_writable_directory", side_effect=deny_temp), redirect_stderr(stderr):
+                    code = runner.main(["--review-request", str(self.request_path), "--expected-request-sha256", self.request_sha,
+                                        "--action", "start"])
+                self.assertEqual(2, code)
+                diagnostic, metrics = map(json.loads, stderr.getvalue().splitlines())
+                self.assertEqual("ReviewLaunchError/v1", diagnostic["schema"])
+                self.assertEqual("launch.runtime-not-writable", diagnostic["code"])
+                self.assertEqual("prepare_runtime", diagnostic["stage"])
+                self.assertEqual("start", diagnostic["action"])
+                self.assertEqual(self.request["request_id"], diagnostic["request_id"])
+                self.assertEqual(str(denied_path), diagnostic["path"])
+                self.assertNotIn("child_seconds", metrics["timings"])
+                self.assertFalse(self.runtime.exists())
+                self.assertEqual(before, self.files())
+        recovered = self.invoke("start")
+        self.assertEqual(0, recovered.returncode, recovered.stderr)
 
     def test_readonly_actions_create_no_files_and_preserve_mtimes(self):
         before = self.files()

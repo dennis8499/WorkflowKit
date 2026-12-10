@@ -21,12 +21,10 @@ they reuse the saved capture. Merge Reviewer uses compact drafts. Release Review
 uses native v3 and prepares its evidence on start. Recovery preserves the saved
 draft. `status` returns its summary.
 
-After payload authentication, installations with `capabilities.json` reuse that
-immutable declaration instead of starting an extra capability-query process.
-The launcher derives helper, manifest and Python identities from the verified
-files and its current interpreter. No runtime capability cache is trusted or
-written. Older packages retain subprocess discovery; feature gates and the
-complete request/payload checks still apply on every bound invocation.
+Bound launch verifies the complete request and installed payload on every
+invocation. It uses the authenticated capability declaration from
+`capabilities.json` for Merge and `release-capabilities.json` for Release.
+Packages without a declaration use the native `capabilities` subprocess.
 
 Keep the request file unchanged. For a new launch with a mismatched hash or
 binding, regenerate the file through the host. Resume a bound Release request
@@ -57,11 +55,11 @@ Merge accepts `capabilities`, `--help`, `preflight`, `status --summary` and
 `status --summary` and `view`. Use the bound `preflight` for Release launches.
 Use the ordinary command when an older installed Reviewer lacks the capability.
 
-The runner's scratch directory is separate from native ownership:
-`<native-runtime>-workflow-kit` for native review commands, and
-`<install-root>/.gitlab-workspace/runtime` for other helpers. Never pass the native
-runtime as the runner's scratch override. A write-permission failure during a
-mutating command remains a real failure; read-only mode does not authorize writes.
+The runner uses `<native-runtime>-workflow-kit` for native review commands and
+`<install-root>/.gitlab-workspace/runtime` for other helpers. For a bound action,
+`launch.runtime-not-writable` at `prepare_runtime` names the action, request ID
+and scratch directory that denied writes. Once that directory is writable,
+repeat the same bound action with the original request file.
 
 The managed `runner-capabilities.json` declares the supported tools in
 `review_launch_tools`. Its file hash and
