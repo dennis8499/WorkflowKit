@@ -139,6 +139,7 @@
     },
     "1.13.2": {
       "archiveSha256": "92a39d70c601a8c336558cec553a2f1821d5862d3c28911370a9068e1e9993d9",
+      "commit": "e24aa18f85b3d5a12fdff518f14b56aafb418bea",
       "installerSha256": "a47d1f2d4cd2211401275930b04696dd05664397712ba823cb5cebb4bb75aaea",
       "profiles": [
         "group",
