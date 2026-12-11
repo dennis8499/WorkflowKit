@@ -307,15 +307,6 @@ def _wiki_config_files() -> dict[str, bytes]:
     return {name: selected[name] for name in (".codex/config.toml", ".codex/hooks.json")}
 
 
-def validate_local_sources() -> None:
-    """Compare all four sibling sources without repinning or changing artifacts."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('kit_local_sources', ROOT / 'scripts/workflow-kit-sources.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    module.check(compare_local=True)
-
-
 def kit_skill_files() -> dict[str, bytes]:
     """Collect kit-owned Skills once for both profiles without modifying upstream."""
     files: dict[str, bytes] = {}
@@ -343,12 +334,12 @@ def kit_skill_files() -> dict[str, bytes]:
 
 
 
-def build(*, sync_installer: bool = False) -> dict[str, object]:
+def build(*, sync_installer: bool = False, source_repos: list[str] | None = None) -> dict[str, object]:
     import importlib.util
     spec = importlib.util.spec_from_file_location('kit_source_check', ROOT / 'scripts/workflow-kit-sources.py')
     source_checker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(source_checker)
-    source_checker.check(compare_local=False)
+    source_checker.check(source_checker.parse_source_repos(source_repos or []))
     snapshots = json.loads(source_checker.SNAPSHOTS.read_text(encoding='utf-8'))['sources']
     files: dict[str, bytes] = {}
     upstream: dict[str, dict[str, str]] = {}
@@ -643,13 +634,14 @@ if __name__ == "__main__":
         import argparse
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--validate-local-sources', action='store_true',
-                            help='Require pinned source archives to equal the sibling source trees.')
+                            help='Compare the pinned archives with explicitly supplied source checkouts.')
+        parser.add_argument('--source-repo', action='append', default=[], metavar='TOOL=PATH')
         parser.add_argument('--sync-installer', action='store_true',
                             help='Update the tracked installer after assembling and verifying the bundle.')
         args = parser.parse_args()
-        if args.validate_local_sources:
-            validate_local_sources()
-        print(json.dumps(build(sync_installer=args.sync_installer), ensure_ascii=False))
+        if args.validate_local_sources and not args.source_repo:
+            parser.error('--validate-local-sources requires --source-repo TOOL=PATH')
+        print(json.dumps(build(sync_installer=args.sync_installer, source_repos=args.source_repo), ensure_ascii=False))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, tarfile.TarError, lzma.LZMAError) as error:
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         raise SystemExit(1)

@@ -3,7 +3,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 // Opt-in live verification: uses the current Codex account and a fresh fixture.
-const workbench = process.env.WORKFLOWKIT_WORKBENCH_ROOT ?? path.resolve(__dirname, '../../GitlabWorkSpace');
+if (!process.env.WORKFLOWKIT_WORKBENCH_ROOT) {
+    console.error('Set WORKFLOWKIT_WORKBENCH_ROOT to a compiled GitlabWorkSpace checkout.');
+    process.exit(2);
+}
+const workbench = path.resolve(process.env.WORKFLOWKIT_WORKBENCH_ROOT);
 const outputDirectory = path.resolve(__dirname, '../.tmp');
 const { CodexBridge } = require(path.join(workbench, 'out/src/codex/bridge.js'));
 const argument = (name, fallback) => { const index = process.argv.indexOf(name); return index < 0 ? fallback : process.argv[index + 1]; };
@@ -15,8 +19,7 @@ const resultPrefix = `native-review-app-server-${selectedModel}-${requestedEffor
 (async () => {
   await fs.mkdir(outputDirectory, { recursive: true });
   await fs.writeFile(path.join(outputDirectory, resultPrefix + '-trace.jsonl'), '', { flag: 'wx' });
-  const temporaryRoot = path.resolve(__dirname, '../../.tmp'); await fs.mkdir(temporaryRoot, { recursive: true });
-  const root = await fs.mkdtemp(path.join(temporaryRoot, 'native-'));
+  const root = await fs.mkdtemp(path.join(outputDirectory, 'native-'));
   const group = path.join(root, 'workspace'), repo = path.join(group, 'service'), runtime = path.join(root, 'runtime');
   const requestId = crypto.randomUUID().replaceAll('-', '');
   process.env.GITLAB_WORKSPACE_RUNTIME_DIR = path.join(root, 'network');

@@ -1,8 +1,8 @@
 """Pinned, resumable multi-repository releases using only the standard library.
 
 Planning reads local Git and GitHub metadata. Execution prepares independent
-clones, fast-forwards main, waits for CI, creates tags, and verifies published
-bytes. No historical date/version constants or credentials enter the journal.
+clones, fast-forwards main, waits for CI, and verifies published bytes.
+GitlabWorkSpace waits for the operator's verified desktop release tag.
 """
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import time
@@ -35,7 +34,6 @@ import uuid
 import zipfile
 
 SCHEMA = 'workspace-release/v1'
-WORKSPACE = Path(__file__).resolve().parents[3]
 SPECS = {
     'WorkflowKit': {'version': 'VERSION', 'workflow': 'release.yml', 'tool': 'workflowkit'},
     'code-base-llm-wiki': {'version': 'VERSION', 'workflow': 'release.yml', 'tool': 'codebase-wiki'},
@@ -207,6 +205,22 @@ def repository_path(workspace, name):
     return grouped if grouped.exists() or not flat.exists() else flat
 
 
+def require_workspace_release_target(root, version):
+    try:
+        manifest, lock, target = (
+            json.loads((root / filename).read_text(encoding='utf-8'))
+            for filename in ('package.json', 'package-lock.json', 'release-target.json')
+        )
+        locked = lock['packages']['']
+        if (target['schema'] == 'gitlab-workspace/release-target/v1'
+                and manifest['name'] == lock['name'] == locked['name'] == 'gitlab-workspace'
+                and manifest['version'] == lock['version'] == locked['version'] == target['version'] == version):
+            return
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    raise ReleaseError('GitlabWorkSpace candidate must commit matching package, lockfile and release-target versions: ' + version)
+
+
 def make_plan(workspace, versions, api):
     workspace = Path(workspace).resolve()
     unknown = set(versions) - set(SPECS)
@@ -247,6 +261,8 @@ def make_plan(workspace, versions, api):
         row['dependencies'] = sorted(selected & WORKSPACE_UPSTREAMS) if name == 'WorkflowKit' and name in selected else []
         if name in selected:
             target = version_tuple(versions[name])
+            if name == 'GitlabWorkSpace':
+                require_workspace_release_target(repository_path(workspace, name), versions[name])
             if row['baselineTag'] and target <= version_tuple(row['baselineTag'][1:]):
                 raise ReleaseError(f'{name} target version must exceed {row["baselineTag"]}')
             if api.request('GET', f'repos/{row["slug"]}/releases/tags/v{versions[name]}') or api.tag_sha(row['slug'], 'v' + versions[name]):
@@ -386,18 +402,12 @@ def update_workflowkit_readme(text, version):
 
 
 def bump_version(root, name, version):
-    path = root / SPECS[name]['version']
-    previous = json.loads(path.read_text(encoding='utf-8'))['version'] if name == 'GitlabWorkSpace' else path.read_text(encoding='utf-8').strip()
     if name == 'GitlabWorkSpace':
-        for filename in ('package.json', 'package-lock.json'):
-            path = root / filename
-            data = json.loads(path.read_text(encoding='utf-8'))
-            data['version'] = version
-            if filename == 'package-lock.json':
-                data['packages']['']['version'] = version
-            atomic_write(path, encoded(data))
-    else:
-        atomic_write(path, (version + '\n').encode())
+        require_workspace_release_target(root, version)
+        return
+    path = root / SPECS[name]['version']
+    previous = path.read_text(encoding='utf-8').strip()
+    atomic_write(path, (version + '\n').encode())
     readme = root / 'README.md'
     if readme.is_file():
         text = readme.read_text(encoding='utf-8')
@@ -413,8 +423,6 @@ def bump_version(root, name, version):
         for index, section in enumerate(sections):
             if re.match(r'^##\s+v?\d+\.\d+\.\d+\b', section):
                 continue
-            if name == 'GitlabWorkSpace':
-                section = re.sub(r'(?<![\d.])' + re.escape(previous) + r'(?![\d.])', version, section)
             for tool in ('merge-reviewer', 'release-reviewer', 'gitlab-workspace', 'gitlab-workspace-kit'):
                 section = section.replace(f'{tool}-{previous}.zip', f'{tool}-{version}.zip')
                 section = section.replace(f'{tool}-{previous}.vsix', f'{tool}-{version}.vsix')
@@ -684,6 +692,12 @@ class Runner:
         # directory; Git and Python must both support these paths on Windows.
         return self.workspace / '.release-worktrees' / self.plan['id'] / name
 
+    def source_in_main(self, slug, sha, main):
+        if sha == main:
+            return True
+        comparison = self.api.request('GET', f'repos/{slug}/compare/{sha}...main')
+        return bool(comparison and comparison.get('merge_base_commit', {}).get('sha') == sha)
+
     def verify_inputs(self):
         if 'WorkflowKit' not in self.plan['repositories']:
             raise ReleaseError('Workspace integration changed; create a new release plan')
@@ -692,13 +706,22 @@ class Runner:
         for name, row in self.plan['repositories'].items():
             if not row['selected']:
                 continue
+            prepared = self.journal.state['repositories'].get(name, {}).get('releaseSha')
+            pushed = self.journal.state['steps'].get(name + '/push', {}).get('status') == 'success'
+            published = self.journal.state['steps'].get(name + '/publish', {}).get('status') == 'success'
+            if published or (name == 'GitlabWorkSpace' and pushed):
+                main = self.api.request('GET', f'repos/{row["slug"]}/git/ref/heads/main')['object']['sha']
+                if not prepared or not self.source_in_main(row['slug'], prepared, main):
+                    raise ReleaseError(f'{name} release source is no longer in main')
+                continue
             root = repository_path(self.workspace, name)
             if (git(root, 'rev-parse', 'HEAD') != row['candidate']
                     or git(root, 'status', '--porcelain', '--untracked-files=all')
                     or git(root, 'remote', 'get-url', 'origin') != row['remote']):
                 raise ReleaseError(f'{name} candidate changed; create a new plan')
+            if name == 'GitlabWorkSpace':
+                require_workspace_release_target(root, row['targetVersion'])
             main = self.api.request('GET', f'repos/{row["slug"]}/git/ref/heads/main')['object']['sha']
-            prepared = self.journal.state['repositories'].get(name, {}).get('releaseSha')
             if main not in {row['remoteMain'], prepared}:
                 raise ReleaseError(f'{name} main advanced; create a new plan')
 
@@ -895,10 +918,6 @@ class Runner:
         if name == 'WorkflowKit':
             self.sync_workflowkit()
             self.command(name, 'assemble-kit', [sys.executable, '-X', 'utf8', '-B', 'scripts/build-workflow-kit.py', '--sync-installer'])
-        if name == 'GitlabWorkSpace' and self.spec('WorkflowKit')['selected']:
-            self.command(name, 'export-status-helper', [sys.executable, '-X', 'utf8', '-B',
-                str(self.tree('WorkflowKit') / 'scripts/export-status-helper.py'),
-                '--output', str(root / 'resources/workflow-kit-status.py')])
         notes = {'schema': SCHEMA, 'runId': self.plan['id'], 'repository': name, 'targetVersion': row['targetVersion'],
                  'candidate': row['candidate'], 'previousTag': row['baselineTag'],
                  'dependencies': {dep: self.journal.state['repositories'][dep]['releaseSha'] for dep in row['dependencies']}}
@@ -928,7 +947,22 @@ class Runner:
         git(self.tree(name), 'push', 'origin', f'{sha}:refs/heads/main', timeout=180)
         return {'sha': sha}
 
-    def wait_ci(self, name, tag=False, resume=False):
+    def ci_contract(self, name):
+        row = self.spec(name)
+        result = self.command(name, 'describe-release-ci', [sys.executable, '-X', 'utf8', '-B',
+                              'scripts/release_ci.py', 'describe', '--repository', row['slug']])
+        try:
+            contract = json.loads(Path(result['log']).read_text(encoding='utf-8').split('\n', 1)[1])
+            cells = contract['cells']
+            if (contract['workflow'] == row['workflow'] and isinstance(cells, dict)
+                    and contract['canonical'] in cells
+                    and all(re.fullmatch(r'[a-z0-9][a-z0-9.-]*', cell) for cell in cells)):
+                return {'cells': sorted(cells)}
+        except (KeyError, ValueError, IndexError, TypeError):
+            pass
+        raise ReleaseError(f'{name} has an invalid CI contract: {result["log"]}')
+
+    def wait_ci(self, name, tag=False, resume=False, *, cells=()):
         row = self.spec(name)
         sha = self.journal.state['repositories'][name]['releaseSha']
         expected_ref = 'v' + row['targetVersion'] if tag else 'main'
@@ -963,11 +997,9 @@ class Runner:
                         if any(job['conclusion'] not in ('success', 'skipped') for job in jobs):
                             raise ReleaseError('CI success has an unsuccessful job')
                         if not tag:
-                            helper = load_module(Path(__file__).with_name('release_ci.py'), '_coordinator_ci_contract')
-                            cells = helper.SPECS[name]['cells']
                             expected = {'Validate [' + cell + ']' for cell in cells}
                             actual = {job['name'] for job in jobs if job['name'].startswith('Validate [')}
-                            if actual != expected or any(newest[key]['conclusion'] != 'success' for key in expected):
+                            if not expected or actual != expected or any(newest[key]['conclusion'] != 'success' for key in expected):
                                 raise ReleaseError('Required CI matrix is missing, duplicated, or skipped')
                         return {'runId': run['id'], 'attempt': run['run_attempt'], 'url': run['html_url'],
                                 'attemptJobs': attempt_jobs,
@@ -987,11 +1019,16 @@ class Runner:
         row = self.spec(name)
         sha = self.journal.state['repositories'][name]['releaseSha']
         main = self.api.request('GET', f'repos/{row["slug"]}/git/ref/heads/main')['object']['sha']
-        if main != sha:
+        if name == 'GitlabWorkSpace':
+            if not self.source_in_main(row['slug'], sha, main):
+                raise ReleaseError('GitlabWorkSpace release source is no longer in main')
+        elif main != sha:
             raise ReleaseError(f'{name} main changed before tagging')
         existing = self.api.tag_sha(row['slug'], 'v' + row['targetVersion'])
         if existing and existing != sha:
             raise ReleaseError(f'{name} tag conflicts with pinned release commit')
+        if name == 'GitlabWorkSpace' and not existing:
+            return None
         if not existing:
             self.check_stop()
             self.api.request('POST', f'repos/{row["slug"]}/git/refs', {'ref': 'refs/tags/v' + row['targetVersion'], 'sha': sha})
@@ -1023,92 +1060,57 @@ class Runner:
     def verify_workflowkit(self, files):
         version = self.spec('WorkflowKit')['targetVersion']
         tree = self.tree('WorkflowKit')
-        installer = files[f'workflowkit-installer-{version}.py']
+        installer_name = f'workflowkit-installer-{version}.py'
+        package_name = f'gitlab-workspace-kit-{version}.zip'
+        installer = files[installer_name]
         if installer != (tree / 'resources/workflow-kit-installer.py').read_bytes():
             raise ReleaseError('Published installer differs from committed WorkflowKit source')
+        profiles = ['group', 'repository']
+        receipts = []
         with tempfile.TemporaryDirectory(prefix='workflowkit-delivery-') as temporary:
             stage = Path(temporary)
-            (stage / 'dist').mkdir()
+            dist = stage / 'dist'
+            dist.mkdir()
             (stage / 'VERSION').write_text(version, encoding='utf-8')
             for name, data in files.items():
-                atomic_write(stage / 'dist' / name, data)
+                atomic_write(dist / name, data)
             verifier = load_module(tree / 'scripts/verify-release.py', '_published_workflowkit_verifier')
             verifier.verify(stage)
-            for profile in ('group', 'repository'):
+            with zipfile.ZipFile(dist / package_name) as archive:
+                manifest = json.loads(archive.read('workflow-kit/manifest.json'))
+            module = load_module(dist / installer_name, '_published_workflowkit_installer')
+            installed_wiki_version = manifest['wikiInstalledVersionSha256']
+            if installed_wiki_version != module.WIKI_INSTALLED_VERSION_SHA256:
+                raise ReleaseError('Manifest and official installer disagree on installed Wiki VERSION')
+            package_sha = digest(files[package_name])
+            wiki_version_path = '.agents/skills/codebase-wiki/VERSION'
+            env = dict(os.environ, HTTP_PROXY='http://127.0.0.1:9', HTTPS_PROXY='http://127.0.0.1:9',
+                       ALL_PROXY='http://127.0.0.1:9', NO_PROXY='')
+            for profile in profiles:
                 target = stage / profile
                 target.mkdir()
                 if profile == 'repository':
                     subprocess.run(['git', 'init', '-q', str(target)], check=True, capture_output=True)
-                command = [sys.executable, '-X', 'utf8', '-B', str(stage / 'dist' / f'workflowkit-installer-{version}.py'),
-                    '--target', str(target), '--archive', str(stage / 'dist' / f'gitlab-workspace-kit-{version}.zip'), '--profile', profile]
-                result = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=180)
-                if result.returncode or json.loads(result.stdout).get('profile') != profile:
-                    raise ReleaseError('Published standalone package could not install its ' + profile + ' profile')
-        return {'profiles': ['group', 'repository'], 'standalone': True}
-
-    def verify_workspace(self, files):
-        version = self.spec('GitlabWorkSpace')['targetVersion']
-        vsix = safe_entries(files[f'gitlab-workspace-{version}.vsix'])
-        kit = safe_entries(files[f'gitlab-workspace-kit-{version}.zip'])
-        index = json.loads(vsix['extension/resources/offline-tools/manifest.json'])
-        bundle = vsix['extension/resources/offline-tools/workflow-kit.tar.xz']
-        if digest(bundle) != index['archiveSha256'] or digest(files[f'gitlab-workspace-kit-{version}.zip']) != index['releaseZipSha256']:
-            raise ReleaseError('Workspace embedded archive/index digest differs')
-        with tarfile.open(fileobj=io.BytesIO(bundle), mode='r:xz') as stream:
-            packed = {item.name: stream.extractfile(item).read() for item in stream.getmembers() if item.isfile()}
-        if packed != kit:
-            raise ReleaseError('Workspace VSIX and ZIP payloads differ')
-        manifest = json.loads(kit['workflow-kit/manifest.json'])
-        snapshot = json.loads((self.tree('GitlabWorkSpace') / 'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))
-        expected_snapshots = {tool: {key: record[key] for key in
-            ('sourceKind', 'commit', 'dirty', 'treeSha256', 'archiveSha256')}
-            for tool, record in snapshot['sources'].items()}
-        if manifest['version'] != version or manifest['sourceSnapshots'] != expected_snapshots:
-            raise ReleaseError('Workspace public source snapshots differ')
-        installer = vsix['extension/resources/workflow-kit-installer.py']
-        if installer != (self.tree('GitlabWorkSpace') / 'resources/workflow-kit-installer.py').read_bytes():
-            raise ReleaseError('Workspace public installer differs from committed source')
-        receipts = []
-        with tempfile.TemporaryDirectory(prefix='release-offline-', dir=self.directory) as name:
-            stage = Path(name)
-            (stage / 'installer.py').write_bytes(installer)
-            (stage / 'workflow-kit.tar.xz').write_bytes(bundle)
-            module = load_module(stage / 'installer.py', '_release_offline_installer')
-            installed_wiki_version = manifest['wikiInstalledVersionSha256']
-            if installed_wiki_version != module.WIKI_INSTALLED_VERSION_SHA256:
-                raise ReleaseError('Manifest and official installer disagree on installed Wiki VERSION')
-            for profile in ('group', 'repository'):
-                target = stage / profile
-                target.mkdir()
-                if profile == 'repository':
-                    git(target, 'init', '--quiet', '-b', 'main')
-                command = [sys.executable, '-X', 'utf8', '-B', str(stage / 'installer.py'), 'install',
-                    str(stage / 'workflow-kit.tar.xz'), str(target), version, 'bundled', '--format', 'tar.xz',
-                    '--entry-root', 'workflow-kit', '--archive-sha256', index['archiveSha256'], '--profile', profile]
-                env = dict(os.environ, PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1', HTTP_PROXY='http://127.0.0.1:9', HTTPS_PROXY='http://127.0.0.1:9', ALL_PROXY='http://127.0.0.1:9', NO_PROXY='')
+                command = [sys.executable, '-X', 'utf8', '-B', str(dist / installer_name), '--target', str(target),
+                           '--archive', str(dist / package_name), '--profile', profile]
                 result = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', env=env, timeout=180)
                 if result.returncode:
-                    raise ReleaseError('Public offline install failed for ' + profile + ': ' + result.stderr[-1200:])
+                    raise ReleaseError(f'Published standalone {profile} install failed: {result.stderr[-1200:]}')
                 receipt = json.loads(result.stdout)
-                fields = manifest['profiles'][profile]
-                for relative, expected in fields['files'].items():
-                    # Native group installation rewrites VERSION; the public
-                    # manifest and the identical installer pin its final bytes.
-                    if profile == 'group' and relative == '.agents/skills/codebase-wiki/VERSION':
-                        expected = installed_wiki_version
-                    path = target / relative
-                    if not path.is_file() or digest(path.read_bytes()) != expected:
-                        raise ReleaseError(f'Installed {profile} payload differs: {relative}')
                 installed = json.loads((target / module.MARKER).read_text(encoding='utf-8'))
-                if (not isinstance(installed, dict) or not isinstance(receipt, dict)
-                        or installed.get('version') != version or installed.get('profile') != profile
-                        or installed.get('archiveSha256') != index['archiveSha256']
-                        or receipt.get('version') != version):
+                if (not isinstance(receipt, dict) or not isinstance(installed, dict)
+                        or (receipt.get('version'), receipt.get('profile')) != (version, profile)
+                        or (installed.get('version'), installed.get('profile'), installed.get('archiveSha256'))
+                           != (version, profile, package_sha)):
                     raise ReleaseError('Installed receipt identity differs from the published archive')
+                expected = (installed_wiki_version if profile == 'group'
+                            else manifest['profiles'][profile]['files'][wiki_version_path])
+                if digest((target / wiki_version_path).read_bytes()) != expected:
+                    raise ReleaseError(f'Installed {profile} Wiki VERSION differs from the verified profile')
                 module.verify_installed(target, installed)
-                receipts.append({'profile': profile, 'version': receipt['version'], 'files': len(fields['files']),
+                receipts.append({'profile': profile, 'version': version,
                                  'installedStateFilesVerified': len(installed['files']), 'nativeStateVerified': True})
-        return {'profilesIdenticalBetweenVsixAndZip': True, 'offlineInstalls': receipts,
+        return {'profiles': profiles, 'standalone': True, 'offlineInstalls': receipts,
                 'installedWikiVersionContractVerified': True}
 
     def release_repo(self, name, resume):
@@ -1121,12 +1123,23 @@ class Runner:
         sha = journal.state['repositories'][name]['releaseSha']
         if git(root, 'rev-parse', 'HEAD') != sha or git(root, 'status', '--porcelain'):
             raise ReleaseError(name + ' prepared source changed')
+        contract = journal.step(name + '/ci-contract', lambda: self.ci_contract(name))
         journal.step(name + '/push', lambda: self.push(name))
-        journal.step(name + '/ci', lambda: self.wait_ci(name, resume=resume))
-        journal.step(name + '/tag', lambda: self.tag(name))
+        ci = journal.step(name + '/ci', lambda: self.wait_ci(name, resume=resume, cells=contract['cells']))
+        if name == 'GitlabWorkSpace':
+            tag = self.tag(name)
+            if tag is None:
+                journal.repo(name, awaitingDesktop={'sha': sha, 'ciRunId': ci['runId'], 'url': ci['url'],
+                             'version': self.spec(name)['targetVersion']})
+                return False
+            journal.repo(name, awaitingDesktop=None)
+            journal.step(name + '/tag', lambda: tag, reuse=False)
+        else:
+            journal.step(name + '/tag', lambda: self.tag(name))
         journal.step(name + '/publish', lambda: self.wait_ci(name, tag=True, resume=resume))
         # Always re-read the external state; a stale local success is not proof of delivery.
         journal.step(name + '/verify', lambda: self.verify(name), reuse=False)
+        return True
 
     def report(self):
         state = self.journal.state
@@ -1143,7 +1156,8 @@ class Runner:
             if row['selected']:
                 verification = state['steps'].get(name + '/verify', {})
                 result = verification.get('result', {})
-                lines.append(f'| {name} | {row["targetVersion"]} | {result.get("url", verification.get("status", "pending"))} |')
+                status = 'awaiting desktop verification and manual tag' if state['repositories'].get(name, {}).get('awaitingDesktop') else 'pending'
+                lines.append(f'| {name} | {row["targetVersion"]} | {result.get("url", verification.get("status", status))} |')
         lines += ['', '## Steps', '', '| Step | Status | Seconds |', '| --- | --- | --- |']
         for name, row in state['steps'].items():
             lines.append(f'| {name} | {row["status"]} | {row.get("seconds", "")} |')
@@ -1163,6 +1177,7 @@ class Runner:
             self.journal.state['status'] = 'running'
             self.journal.save()
             try:
+                waiting_for_desktop = False
                 for group in self.plan['order']:
                     if not group:
                         continue
@@ -1173,7 +1188,8 @@ class Runner:
                         tasks = {executor.submit(self.release_repo, name, resume): name for name in group}
                         for future in as_completed(tasks):
                             try:
-                                future.result()
+                                if future.result() is False:
+                                    waiting_for_desktop = True
                             except Exception as error:
                                 failures.append(tasks[future] + ': ' + str(error))
                     except BaseException:
@@ -1187,7 +1203,9 @@ class Runner:
                         executor.shutdown(wait=True, cancel_futures=True)
                     if failures:
                         raise ReleaseError('\n'.join(failures))
-                self.journal.state['status'] = 'complete'
+                    if waiting_for_desktop:
+                        break
+                self.journal.state['status'] = 'awaiting-desktop-verification' if waiting_for_desktop else 'complete'
             except BaseException:
                 self.journal.state['status'] = 'partial' if any(key.endswith('/verify') and row['status'] == 'success'
                     for key, row in self.journal.state['steps'].items()) else 'failed'
@@ -1199,7 +1217,7 @@ class Runner:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--workspace', type=Path, default=WORKSPACE)
+    parser.add_argument('--workspace', type=Path, required=True)
     parser.add_argument('--evidence-root', type=Path)
     sub = parser.add_subparsers(dest='action', required=True)
     plan_parser = sub.add_parser('plan', help='Read candidates and save a frozen release plan; never push or publish')

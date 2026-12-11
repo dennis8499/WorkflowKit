@@ -47,7 +47,7 @@ class SourceSummaryTests(unittest.TestCase):
                 with mock.patch.object(sources, 'SNAPSHOTS') as snapshot:
                     snapshot.read_text.return_value = json.dumps(candidate)
                     with self.assertRaisesRegex(ValueError, 'Workspace overlay or profile'):
-                        sources.check(compare_local=False)
+                        sources.check()
 
     def test_codebase_wiki_archive_root_tracks_the_upstream_version(self):
         self.assertEqual(
@@ -96,7 +96,7 @@ class SourcePackageTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
         self.workspace = self.base / 'GitlabWorkSpace'
-        self.reviewer = self.base / 'MergeReviewer'
+        self.reviewer = self.base / 'selected-source'
         (self.workspace / 'scripts').mkdir(parents=True)
         shutil.copyfile(ROOT / 'scripts/build-workflow-kit.py', self.workspace / 'scripts/build-workflow-kit.py')
         shutil.copyfile(ROOT / 'VERSION', self.workspace / 'VERSION')
@@ -126,8 +126,17 @@ class SourcePackageTests(unittest.TestCase):
         mock.patch.object(sources, 'REPOS', {'merge-reviewer': 'MergeReviewer'}).start()
         select_test_pins(self.workspace, 'merge-reviewer')
 
+    def test_default_uses_fixed_archives_and_freeze_requires_a_path(self):
+        archive = self.workspace / 'scripts/build-workflow-kit.py'
+        before = self.snapshot.read_bytes(), archive.read_bytes()
+        with mock.patch.object(sources, 'local_entries', side_effect=AssertionError('Read local source')):
+            self.assertFalse(sources.check()['localCompared'])
+            with self.assertRaisesRegex(ValueError, '--source-repo'):
+                sources.freeze(['merge-reviewer'])
+        self.assertEqual(before, (self.snapshot.read_bytes(), archive.read_bytes()))
+
     def test_complete_reviewer_package_matches_local_distribution(self):
-        result = sources.check(compare_local=True)
+        result = sources.check({'merge-reviewer': self.reviewer})
         self.assertTrue(result['ok'])
         record = json.loads(self.snapshot.read_text(encoding='utf-8'))['sources']['merge-reviewer']
         self.assertTrue({'SKILL.md', 'VERSION'} <= set(record['files']))
@@ -141,7 +150,7 @@ class SourcePackageTests(unittest.TestCase):
                 try:
                     path.write_bytes(original + b'changed\n')
                     with self.assertRaisesRegex(ValueError, 'local source drift'):
-                        sources.check(compare_local=True)
+                        sources.check({'merge-reviewer': self.reviewer})
                 finally:
                     path.write_bytes(original)
 
@@ -151,16 +160,16 @@ class SourcePackageTests(unittest.TestCase):
         for path in directory.rglob('*'):
             if path.is_file() and (path.suffix.lower() in ('.md', '.py', '.yaml', '.yml', '.json', '.txt', '.toml') or path.name == 'VERSION'):
                 path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
-        self.assertTrue(sources.check(compare_local=True)['ok'])
+        self.assertTrue(sources.check({'merge-reviewer': self.reviewer})['ok'])
         self.assertEqual(before, self.snapshot.read_bytes())
 
     def test_binary_source_bytes_are_not_normalized(self):
         target = self.reviewer / 'skills/merge-reviewer/payload.bin'
         target.write_bytes(b'a\r\nb')
-        _, entries = sources.local_entries('merge-reviewer')
+        _, entries = sources.local_entries('merge-reviewer', self.reviewer)
         self.assertEqual(b'a\r\nb', entries['payload.bin'])
         with self.assertRaisesRegex(ValueError, 'local source drift'):
-            sources.check(compare_local=True)
+            sources.check({'merge-reviewer': self.reviewer})
 
     def test_scoped_freeze_preserves_unselected_source_without_reading_its_live_checkout(self):
         shutil.copyfile(ROOT / 'scripts/build-workflow-kit.py', self.workspace / 'scripts/build-workflow-kit.py')
@@ -175,8 +184,8 @@ class SourcePackageTests(unittest.TestCase):
         read = sources.local_entries
         with mock.patch.object(sources, 'REPOS', {'merge-reviewer': 'MergeReviewer', 'release-reviewer': 'ReleaseReviewer'}), \
              mock.patch.object(sources, 'git_info', return_value={'commit': 'a' * 40, 'dirty': False}), \
-             mock.patch.object(sources, 'local_entries', side_effect=lambda tool: read(tool) if tool == 'merge-reviewer' else self.fail('Read unselected source')):
-            result = sources.freeze(['merge-reviewer'])
+             mock.patch.object(sources, 'local_entries', side_effect=lambda tool, repo: read(tool, repo) if tool == 'merge-reviewer' else self.fail('Read unselected source')):
+            result = sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         self.assertTrue(result['ok'])
         self.assertFalse(result['localCompared'])
         self.assertEqual(release, json.loads(self.snapshot.read_text(encoding='utf-8'))['sources']['release-reviewer'])
@@ -201,10 +210,10 @@ class SourcePackageTests(unittest.TestCase):
         skill.write_bytes(b'Uncommitted change.\n')
         (skill.parent / 'untracked.txt').write_bytes(b'Untracked bytes')
         with self.assertRaisesRegex(ValueError, 'is frozen'):
-            sources.freeze(['merge-reviewer'])
+            sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         with self.assertRaises(subprocess.CalledProcessError):
-            sources.freeze(candidates={'merge-reviewer': '0' * 40})
-        sources.freeze(candidates={'merge-reviewer': commit})
+            sources.freeze(candidates={'merge-reviewer': '0' * 40}, source_repos={'merge-reviewer': self.reviewer})
+        sources.freeze(candidates={'merge-reviewer': commit}, source_repos={'merge-reviewer': self.reviewer})
         frozen = json.loads(self.snapshot.read_text(encoding='utf-8'))['sources']['merge-reviewer']
         self.assertEqual('local-candidate', frozen['sourceKind'])
         self.assertEqual(commit, frozen['commit'])
@@ -215,17 +224,17 @@ class SourcePackageTests(unittest.TestCase):
         self.assertEqual(original_bytes, original.read_bytes())
         recorded_snapshot = self.snapshot.read_bytes()
         with self.assertRaisesRegex(ValueError, 'is frozen'):
-            sources.freeze(['merge-reviewer'])
+            sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         version = skill.with_name('VERSION')
         previous_version = version.read_bytes()
         version.write_bytes(b'90.1.0\n')
         with self.assertRaisesRegex(ValueError, 'is frozen'):
-            sources.freeze(['merge-reviewer'])
+            sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         self.assertEqual(recorded_snapshot, self.snapshot.read_bytes())
         version.write_bytes(previous_version)
         skill.write_bytes(approved)
         (skill.parent / 'untracked.txt').unlink()
-        sources.freeze(['merge-reviewer'])
+        sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         self.assertEqual(recorded_snapshot, self.snapshot.read_bytes())
 
     def test_local_freeze_keeps_an_older_formal_archive_with_different_bytes(self):
@@ -240,7 +249,7 @@ class SourcePackageTests(unittest.TestCase):
         expected = prior.read_bytes(), self.snapshot.read_bytes()
         (self.reviewer / 'skills/merge-reviewer/VERSION').write_text('0.0.1\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'existing source archive conflicts'):
-            sources.freeze(['merge-reviewer'])
+            sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         self.assertEqual(expected, (prior.read_bytes(), self.snapshot.read_bytes()))
 
 
@@ -266,7 +275,7 @@ class ReleaseFreezeRegressionTests(unittest.TestCase):
                  mock.patch.object(sources, 'REPOS', {'release-reviewer': 'ReleaseReviewer'}), \
                  mock.patch.object(sources, 'local_entries', return_value=('0.12.1', entries)), \
                  mock.patch.object(sources, 'git_info', return_value={'commit': 'a' * 40, 'dirty': True}):
-                self.assertTrue(sources.freeze(['release-reviewer'])['ok'])
+                self.assertTrue(sources.freeze(['release-reviewer'], source_repos={'release-reviewer': workspace})['ok'])
             frozen = json.loads(snapshots.read_text(encoding='utf-8'))['sources']['release-reviewer']
             rebuilt = sources.load_module('refreshed_release_style_pin', workspace / 'scripts/build-workflow-kit.py')
             pin = next(item for item in rebuilt.PINNED_SOURCES if item['id'] == 'release-reviewer')
@@ -330,7 +339,7 @@ class WikiFreezeRegressionTests(unittest.TestCase):
             git_patch.start()
             self.addCleanup(git_patch.stop)
 
-            first = sources.freeze(['codebase-wiki'])
+            first = sources.freeze(['codebase-wiki'], source_repos={'codebase-wiki': base / 'wiki-source'})
             self.assertTrue(first['ok'])
             record = json.loads(snapshots.read_text(encoding='utf-8'))['sources']['codebase-wiki']
             self.assertEqual('codebase-llm-wiki-codex-0.7.0', record['entryRoot'])
@@ -353,7 +362,7 @@ class WikiFreezeRegressionTests(unittest.TestCase):
                 )
             first_snapshot = snapshots.read_bytes()
 
-            second = sources.freeze(['codebase-wiki'])
+            second = sources.freeze(['codebase-wiki'], source_repos={'codebase-wiki': base / 'wiki-source'})
             self.assertTrue(second['ok'])
             self.assertEqual(frozen_bytes, archive.read_bytes())
             self.assertEqual(first_snapshot, snapshots.read_bytes())

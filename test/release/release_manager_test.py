@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tarfile
 import textwrap
 import time
 from types import SimpleNamespace
@@ -65,8 +64,14 @@ class GitFixture(unittest.TestCase):
             path = root / release.SPECS[name]['version']
             path.parent.mkdir(parents=True, exist_ok=True)
             if name == 'GitlabWorkSpace':
-                path.write_text('{"version":"1.0.0"}', encoding='utf-8')
-                (root / 'package-lock.json').write_text('{"version":"1.0.0","packages":{"":{"version":"1.0.0"}}}', encoding='utf-8')
+                manifest = {'name': 'gitlab-workspace', 'version': '1.0.1'}
+                path.write_bytes(release.encoded(manifest))
+                (root / 'package-lock.json').write_bytes(release.encoded({**manifest, 'packages': {'': manifest}}))
+                (root / 'release-target.json').write_bytes(release.encoded(
+                    {'schema': 'gitlab-workspace/release-target/v1', 'version': '1.0.1'}))
+                (root / 'resources').mkdir()
+                (root / 'resources/workflow-kit-status.py').write_bytes(b'# Pinned helper\n')
+                (root / 'resources/workflow-kit-status.json').write_bytes(b'{"versions": ["1.0.0"]}\n')
             else:
                 path.write_text('1.0.0\n', encoding='utf-8')
             release.git(root, 'add', '--all')
@@ -90,6 +95,7 @@ class GitFixture(unittest.TestCase):
                 self.calls = []
                 self.main = dict(fixture.heads)
                 self.tags = {}
+                self.contained = set()
 
             def latest(self, slug):
                 return {'tag_name': 'v1.0.0'}
@@ -104,6 +110,9 @@ class GitFixture(unittest.TestCase):
                 name = parts[2]
                 if endpoint.endswith('/git/ref/heads/main'):
                     return {'object': {'sha': self.main[name]}}
+                if '/compare/' in endpoint:
+                    sha = parts[-1].split('...')[0]
+                    return {'merge_base_commit': {'sha': sha if (name, sha) in self.contained else self.main[name]}}
                 if '/git/commits/' in endpoint:
                     return {'tree': {'sha': '0' * 40 if name in changed else fixture.trees[name]}}
                 if '/releases/tags/' in endpoint:
@@ -177,13 +186,12 @@ class PlanningTests(GitFixture):
         with self.assertRaisesRegex(release.ReleaseError, 'exists'):
             release.make_plan(self.workspace, {'MergeReviewer': '1.0.1', 'WorkflowKit': '1.0.1'}, api)
 
-    def test_workspace_lockfile_version_changes_together(self):
-        root = self.workspace / 'GitlabWorkSpace'
-        release.bump_version(root, 'GitlabWorkSpace', '2.0.0')
-        self.assertEqual('2.0.0', json.loads((root / 'package.json').read_text())['version'])
-        lock = json.loads((root / 'package-lock.json').read_text())
-        self.assertEqual('2.0.0', lock['version'])
-        self.assertEqual('2.0.0', lock['packages']['']['version'])
+    def test_workspace_target_version_mismatch_is_rejected_before_remote_writes(self):
+        api = self.api(('GitlabWorkSpace',))
+        with self.assertRaisesRegex(release.ReleaseError, 'matching package, lockfile and release-target'):
+            release.make_plan(self.workspace, {'GitlabWorkSpace': '1.0.2'}, api)
+        self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+        self.assertEqual('', release.git(self.workspace / 'GitlabWorkSpace', 'status', '--porcelain'))
 
     def test_current_readme_version_changes_without_rewriting_history(self):
         root = self.workspace / 'ReleaseReviewer'
@@ -197,7 +205,7 @@ class PlanningTests(GitFixture):
 
     def test_workspace_current_versions_and_upgrade_list_follow_pins(self):
         root = self.workspace / 'GitlabWorkSpace'
-        (root / 'README.md').write_text('# Workspace\n\n## 使用\nWorkspace v1.0.0, Wiki 0.6.1\n1.0.0 支援固定摘要驗證過的 0.9.0 升級與交易回復；保留內容。\n\n## 1.0.0 更新\nWiki 0.6.1\n', encoding='utf-8')
+        (root / 'README.md').write_text('# Workspace\n\n## 使用\nWorkspace v1.0.1, Wiki 0.6.1\n1.0.1 支援固定摘要驗證過的 0.9.0 升級與交易回復；保留內容。\n\n## 1.0.0 更新\nWiki 0.6.1\n', encoding='utf-8')
         release.bump_version(root, 'GitlabWorkSpace', '1.0.1')
         release.refresh_workspace_readme(root, [('Wiki', '0.6.1', '0.6.2')], ['0.9.0', '1.0.0', '0.9.0'])
         text = (root / 'README.md').read_text(encoding='utf-8')
@@ -374,7 +382,7 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual('two', namespace['PINNED_SOURCES'][0]['id'])
 
 
-class WorkspaceDeliveryTests(unittest.TestCase):
+class WorkflowKitDeliveryTests(unittest.TestCase):
     WIKI_VERSION = '.agents/skills/codebase-wiki/VERSION'
     PROFILE = '.agents/gitlab-workspace-kit/profile.md'
     RAW_VERSION = b'upstream version\n'
@@ -388,7 +396,7 @@ class WorkspaceDeliveryTests(unittest.TestCase):
         directory.mkdir()
         journal = SimpleNamespace(directory=directory, plan={
             'id': 'fixture', 'workspace': str(self.root),
-            'repositories': {'GitlabWorkSpace': {'targetVersion': '1.2.3'}}})
+            'repositories': {'WorkflowKit': {'targetVersion': '1.2.3'}}})
         self.runner = release.Runner(journal, None)
 
     def public_files(self, overrides=None, installed_hash=None):
@@ -410,13 +418,16 @@ class WorkspaceDeliveryTests(unittest.TestCase):
             def verify_installed(root, installed):
                 if installed.get('nativeState') != 'authenticated':
                     raise RuntimeError('Native Wiki state differs')
+                if (root / PROFILE).read_bytes() != b'profile contents\n':
+                    raise RuntimeError('Native managed file differs from the reviewed profile')
                 for relative, expected in installed['files'].items():
                     if hashlib.sha256((root / relative).read_bytes()).hexdigest() != expected:
                         raise RuntimeError('Native managed file differs')
 
             if __name__ == '__main__':
-                target = Path(sys.argv[3])
-                version = sys.argv[4]
+                target = Path(sys.argv[sys.argv.index('--target') + 1])
+                archive = Path(sys.argv[sys.argv.index('--archive') + 1])
+                version = '1.2.3'
                 profile = sys.argv[sys.argv.index('--profile') + 1]
                 options = CONFIG.get(profile, {})
                 wiki = INSTALLED_VERSION if profile == 'group' else RAW_VERSION
@@ -427,43 +438,29 @@ class WorkspaceDeliveryTests(unittest.TestCase):
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     destination.write_bytes(content)
                 installed = {'version': version, 'profile': profile,
-                             'archiveSha256': sys.argv[sys.argv.index('--archive-sha256') + 1],
+                             'archiveSha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
                              'files': {p: hashlib.sha256(data).hexdigest() for p, data in payload.items()},
                              'nativeState': 'authenticated'}
                 installed.update(options.get('marker', {}))
                 marker = target / MARKER
                 marker.parent.mkdir(parents=True, exist_ok=True)
                 marker.write_text(json.dumps(installed), encoding='utf-8')
-                print(json.dumps({'version': options.get('receiptVersion', version)}))
+                print(json.dumps({'version': options.get('receiptVersion', version), 'profile': profile}))
             ''')).encode('utf-8')
-        tree = self.runner.tree('GitlabWorkSpace')
-        source = tree / 'resources/offline-tools/source-snapshots.json'
-        source.parent.mkdir(parents=True, exist_ok=True)
-        source.write_bytes(release.encoded({'sources': {}}))
-        (tree / 'resources/workflow-kit-installer.py').write_bytes(installer)
+        tree = self.runner.tree('WorkflowKit')
+        release.atomic_write(tree / 'resources/workflow-kit-installer.py', installer)
+        release.atomic_write(tree / 'scripts/verify-release.py', b'def verify(root): pass\n')
         fields = {'files': {self.WIKI_VERSION: release.digest(self.RAW_VERSION),
                             self.PROFILE: release.digest(b'profile contents\n')}}
-        manifest = {'version': '1.2.3', 'sourceSnapshots': {},
+        manifest = {'version': '1.2.3',
                     'wikiInstalledVersionSha256': installed_hash or release.digest(self.INSTALLED_VERSION),
                     'profiles': {'group': fields, 'repository': fields}}
-        entries = {'workflow-kit/manifest.json': release.encoded(manifest)}
-        kit = zip_bytes(entries)
-        buffer = io.BytesIO()
-        with tarfile.open(fileobj=buffer, mode='w:xz') as archive:
-            for path, data in entries.items():
-                member = tarfile.TarInfo(path)
-                member.size = len(data)
-                archive.addfile(member, io.BytesIO(data))
-        bundle = buffer.getvalue()
-        index = {'archiveSha256': release.digest(bundle), 'releaseZipSha256': release.digest(kit)}
-        vsix = zip_bytes({'extension/resources/offline-tools/manifest.json': release.encoded(index),
-                          'extension/resources/offline-tools/workflow-kit.tar.xz': bundle,
-                          'extension/resources/workflow-kit-installer.py': installer})
-        return {'gitlab-workspace-1.2.3.vsix': vsix, 'gitlab-workspace-kit-1.2.3.zip': kit}
+        kit = zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest)})
+        return {'workflowkit-installer-1.2.3.py': installer, 'gitlab-workspace-kit-1.2.3.zip': kit}
 
     def test_official_installer_authenticates_both_profiles_with_group_version_rewrite(self):
-        result = self.runner.verify_workspace(self.public_files())
-        self.assertTrue(result['profilesIdenticalBetweenVsixAndZip'])
+        result = self.runner.verify_workflowkit(self.public_files())
+        self.assertTrue(result['standalone'])
         self.assertTrue(result['installedWikiVersionContractVerified'])
         self.assertEqual(['group', 'repository'], [row['profile'] for row in result['offlineInstalls']])
         self.assertTrue(all(row['nativeStateVerified'] and row['installedStateFilesVerified'] == 2
@@ -471,40 +468,94 @@ class WorkspaceDeliveryTests(unittest.TestCase):
 
     def test_manifest_and_official_installer_version_contract_must_agree(self):
         with self.assertRaisesRegex(release.ReleaseError, 'disagree on installed Wiki VERSION'):
-            self.runner.verify_workspace(self.public_files(installed_hash='0' * 64))
+            self.runner.verify_workflowkit(self.public_files(installed_hash='0' * 64))
 
     def test_group_version_tampering_and_repository_version_rewrite_are_rejected(self):
         for profile, version in (('group', self.RAW_VERSION), ('group', b'tampered\n'),
                                  ('repository', self.INSTALLED_VERSION)):
-            with self.subTest(profile=profile, version=version), self.assertRaisesRegex(release.ReleaseError, 'payload differs'):
-                self.runner.verify_workspace(self.public_files({profile: {'wikiVersion': version}}))
+            with self.subTest(profile=profile, version=version), self.assertRaisesRegex(release.ReleaseError, 'Wiki VERSION differs'):
+                self.runner.verify_workflowkit(self.public_files({profile: {'wikiVersion': version}}))
 
     def test_other_managed_files_keep_original_payload_hashes(self):
         for profile in ('group', 'repository'):
-            with self.subTest(profile=profile), self.assertRaisesRegex(release.ReleaseError, 'payload differs'):
-                self.runner.verify_workspace(self.public_files({profile: {'profileData': b'tampered\n'}}))
+            with self.subTest(profile=profile), self.assertRaisesRegex(RuntimeError, 'differs from the reviewed profile'):
+                self.runner.verify_workflowkit(self.public_files({profile: {'profileData': b'tampered\n'}}))
 
     def test_installed_marker_identity_and_cli_receipt_must_match_public_archive(self):
         for profile in ('group', 'repository'):
             for field in ('version', 'profile', 'archiveSha256'):
                 with self.subTest(profile=profile, field=field), self.assertRaisesRegex(release.ReleaseError, 'receipt identity'):
-                    self.runner.verify_workspace(self.public_files({profile: {'marker': {field: 'wrong'}}}))
+                    self.runner.verify_workflowkit(self.public_files({profile: {'marker': {field: 'wrong'}}}))
             with self.subTest(profile=profile, field='receiptVersion'), self.assertRaisesRegex(release.ReleaseError, 'receipt identity'):
-                self.runner.verify_workspace(self.public_files({profile: {'receiptVersion': 'wrong'}}))
+                self.runner.verify_workflowkit(self.public_files({profile: {'receiptVersion': 'wrong'}}))
 
     def test_native_installed_state_cannot_be_bypassed_by_matching_payload_hashes(self):
         for profile in ('group', 'repository'):
             with self.subTest(profile=profile), self.assertRaisesRegex(RuntimeError, 'Native Wiki state differs'):
-                self.runner.verify_workspace(self.public_files({profile: {'marker': {'nativeState': 'tampered'}}}))
+                self.runner.verify_workflowkit(self.public_files({profile: {'marker': {'nativeState': 'tampered'}}}))
 
     def test_public_installer_must_equal_committed_source_before_execution(self):
         files = self.public_files()
-        (self.runner.tree('GitlabWorkSpace') / 'resources/workflow-kit-installer.py').write_bytes(b'changed')
-        with self.assertRaisesRegex(release.ReleaseError, 'installer differs from committed source'):
-            self.runner.verify_workspace(files)
+        (self.runner.tree('WorkflowKit') / 'resources/workflow-kit-installer.py').write_bytes(b'changed')
+        with self.assertRaisesRegex(release.ReleaseError, 'installer differs from committed WorkflowKit source'):
+            self.runner.verify_workflowkit(files)
 
 
 class ResumeTests(GitFixture):
+    def test_extension_pauses_and_resumes_only_for_the_verified_commit_tag(self):
+        name = 'GitlabWorkSpace'
+        plan, api = self.plan(changed=(name,))
+        journal = release.Journal(self.root / 'evidence', plan=plan)
+        sha = self.heads[name]
+        journal.repo(name, releaseSha=sha)
+        runner = release.Runner(journal, api)
+        runner.checkout = Mock(return_value={})
+        runner.prepare = Mock(return_value={'sha': sha})
+        runner.ci_contract = Mock(return_value={'cells': ['windows-current']})
+        runner.push = Mock(return_value={'sha': sha})
+        runner.wait_ci = Mock(return_value={'runId': 123, 'url': 'https://example.invalid/run/123', 'jobs': []})
+        runner.verify = Mock(return_value={'url': 'https://example.invalid/release'})
+
+        git = release.git
+        with patch.object(release, 'git', side_effect=lambda root, *args: (
+                git(root, *args) if root == self.workspace / name else sha if args[0] == 'rev-parse' else '')):
+            self.assertEqual('awaiting-desktop-verification', runner.run()['status'])
+            self.assertEqual(123, journal.state['repositories'][name]['awaitingDesktop']['ciRunId'])
+            self.assertNotIn(name + '/tag', journal.state['steps'])
+            runner.verify.assert_not_called()
+
+            api.tags[name, 'v1.0.1'] = 'b' * 40
+            with self.assertRaisesRegex(release.ReleaseError, 'conflicts'):
+                runner.run(resume=True)
+
+            api.tags[name, 'v1.0.1'] = sha
+            api.main[name] = 'c' * 40
+            api.contained.add((name, sha))
+            self.assertEqual('complete', runner.run(resume=True)['status'])
+        runner.ci_contract.assert_called_once_with(name)
+        runner.push.assert_called_once_with(name)
+        runner.verify.assert_called_once_with(name)
+        self.assertEqual(['windows-current'], runner.wait_ci.call_args_list[0].kwargs['cells'])
+        self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+
+    def test_verified_upstream_may_advance_while_desktop_validation_is_pending(self):
+        name = 'WorkflowKit'
+        plan, api = self.plan(changed=(name, 'GitlabWorkSpace'))
+        journal = release.Journal(self.root / 'evidence', plan=plan)
+        sha = self.heads[name]
+        journal.repo(name, releaseSha=sha)
+        journal.step(name + '/publish', lambda: {})
+        journal.step(name + '/verify', lambda: {})
+        with self.assertRaises(TimeoutError):
+            journal.step(name + '/verify', Mock(side_effect=TimeoutError), reuse=False)
+        api.main[name] = 'b' * 40
+        api.contained.add((name, sha))
+        runner = release.Runner(journal, api)
+        runner.verify_inputs()
+        api.contained.clear()
+        with self.assertRaisesRegex(release.ReleaseError, 'release source is no longer in main'):
+            runner.verify_inputs()
+
     def test_unrecognized_dependency_requires_a_new_plan_before_api_calls(self):
         plan, api = self.plan(changed=('MergeReviewer',),
                              versions={'MergeReviewer': '1.0.1', 'WorkflowKit': '1.0.1'})
@@ -543,7 +594,7 @@ class ResumeTests(GitFixture):
                 journal = release.Journal(self.root / ('evidence-' + conclusion), plan=plan)
                 runner, _ = self.ci_fixture(plan, journal, {(1, 'windows-py3.14'): conclusion})
                 with self.assertRaises(release.ReleaseError):
-                    runner.wait_ci('MergeReviewer')
+                    runner.wait_ci('MergeReviewer', cells=('windows-py3.10', 'windows-py3.14'))
 
     def test_ci_failed_job_attempt_can_combine_only_same_run_previous_successes(self):
         plan, _ = self.plan()
@@ -551,7 +602,7 @@ class ResumeTests(GitFixture):
         conclusions = {(1, 'windows-py3.14'): 'failure'}
         conclusions.update({(2, cell): 'missing' for cell in ('windows-py3.10',)})
         runner, _ = self.ci_fixture(plan, journal, conclusions, attempt=2)
-        result = runner.wait_ci('MergeReviewer')
+        result = runner.wait_ci('MergeReviewer', cells=('windows-py3.10', 'windows-py3.14'))
         self.assertEqual(2, result['attempt'])
         self.assertEqual(2, len(result['jobs']))
         self.assertEqual(3, len(result['attemptJobs']))
@@ -564,7 +615,7 @@ class ResumeTests(GitFixture):
         run['head_repository']['full_name'] = 'attacker/MergeReviewer'
         runner.timeout = 0.001
         with self.assertRaisesRegex(release.ReleaseError, 'Timed out'):
-            runner.wait_ci('MergeReviewer')
+            runner.wait_ci('MergeReviewer', cells=('windows-py3.10', 'windows-py3.14'))
 
     def test_ci_duplicate_cell_cannot_be_hidden_by_name_dictionary(self):
         plan, _ = self.plan()
@@ -578,7 +629,7 @@ class ResumeTests(GitFixture):
 
         runner.api.pages = duplicate
         with self.assertRaisesRegex(release.ReleaseError, 'Duplicate'):
-            runner.wait_ci('MergeReviewer')
+            runner.wait_ci('MergeReviewer', cells=('windows-py3.10', 'windows-py3.14'))
 
     def test_partial_run_preserves_success_and_resumes_only_failed_dependency(self):
         plan, api = self.plan(changed=('MergeReviewer', 'ReleaseReviewer'))
@@ -639,36 +690,18 @@ class ResumeTests(GitFixture):
         # Recovery after commit but before journal step completion returns exactly the same commit.
         self.assertEqual(result, runner.prepare('MergeReviewer'))
 
-    def test_extension_release_exports_status_from_prepared_standalone_kit(self):
+    def test_extension_preparation_keeps_committed_workflowkit_status_files(self):
         plan, api = self.plan(changed=('WorkflowKit', 'GitlabWorkSpace'))
         journal = release.Journal(self.root / 'evidence', plan=plan)
         runner = release.Runner(journal, api)
-        runner.checkout('WorkflowKit')
         runner.checkout('GitlabWorkSpace')
-        kit = runner.tree('WorkflowKit')
-        release.atomic_write(kit / 'scripts/export-status-helper.py',
-            Path(release.__file__).with_name('export-status-helper.py').read_bytes())
-        release.atomic_write(kit / 'resources/workflow-kit-installer.py', b'''import argparse
-import json
-from pathlib import Path
-VERSION = '1.0.1'
-IDENTITY = 'verified-kit'
-TRUSTED_PREDECESSORS = {'packages': []}
-def inspect_status(root, version):
-    return {'version': version, 'identity': IDENTITY}
-def install_payload():
-    raise RuntimeError('Installation must not be exported')
-''')
         runner.prepare('GitlabWorkSpace')
-        helper = runner.tree('GitlabWorkSpace') / 'resources/workflow-kit-status.py'
-        result = subprocess.run([sys.executable, str(helper), 'status', str(self.root)],
-                                capture_output=True, text=True, check=True)
-        self.assertEqual({'version': '1.0.1', 'identity': 'verified-kit'}, json.loads(result.stdout))
-        self.assertNotIn('install_payload', helper.read_text(encoding='utf-8'))
-        self.assertEqual({'schema': 'WorkflowKitStatusSupport/v1', 'version': '1.0.1', 'versions': ['1.0.1']},
-                         json.loads(helper.with_suffix('.json').read_bytes()))
-        self.assertEqual('', release.git(runner.tree('GitlabWorkSpace'), 'status', '--porcelain'))
-        self.assertFalse((self.workspace / 'GitlabWorkSpace/resources/workflow-kit-status.py').exists())
+        extension = runner.tree('GitlabWorkSpace')
+        for filename in ('workflow-kit-status.py', 'workflow-kit-status.json'):
+            relative = Path('resources') / filename
+            self.assertEqual((self.workspace / 'GitlabWorkSpace' / relative).read_bytes(),
+                             (extension / relative).read_bytes())
+        self.assertFalse(runner.tree('WorkflowKit').exists())
 
     def test_wiki_preparation_refreshes_only_metadata_and_keeps_notes_external(self):
         plan, api = self.plan(changed=('code-base-llm-wiki',))

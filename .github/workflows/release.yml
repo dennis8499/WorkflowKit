@@ -70,18 +70,6 @@ jobs:
           TMP: ${{ runner.temp }}
           TMPDIR: ${{ runner.temp }}
         run: python -m pip install uv==0.13.1
-      - name: Check Windows crash-recovery fixture identity
-        if: runner.os == 'Windows'
-        env:
-          PYTHONPATH: test/release
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
-          TMPDIR: ${{ runner.temp }}
-        run: |
-          python -X utf8 -B scripts/build-workflow-kit.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -X utf8 -B -m unittest workflow_kit_installer_test.WorkflowKitInstallerTests.test_failed_update_and_process_crash_restore_the_previous_install -v
-          exit $LASTEXITCODE
       - name: Validate, build, and test standalone package
         env:
           TEMP: ${{ runner.temp }}

@@ -5,7 +5,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const kit = path.resolve(__dirname, '..');
-const workbench = process.env.WORKFLOWKIT_WORKBENCH_ROOT ?? path.resolve(kit, '../GitlabWorkSpace');
+if (!process.env.WORKFLOWKIT_WORKBENCH_ROOT) {
+  console.error('Set WORKFLOWKIT_WORKBENCH_ROOT to a compiled GitlabWorkSpace checkout.');
+  process.exit(2);
+}
+const workbench = path.resolve(process.env.WORKFLOWKIT_WORKBENCH_ROOT);
 const { readInstalledReviewerBinding } = require(path.join(workbench, 'out/src/workspace/installedReviewer.js'));
 const { saveReviewLaunchRequest } = require(path.join(workbench, 'out/src/workspace/reviewLaunch.js'));
 const { readReviewerCapabilities } = require(path.join(workbench, 'out/src/workspace/reviewerCapabilities.js'));
@@ -24,7 +28,6 @@ async function treeSnapshot(root) {
 }
 
 (async () => {
-  const output = path.resolve(arg('--output') ?? path.join(kit, '.tmp/reviewer-launch-installed.json'));
   const profile = arg('--profile') ?? 'group';
   if (!['group', 'repository'].includes(profile)) throw new Error('Unknown installation profile');
   const timeoutSeconds = Number(arg('--timeout-seconds') ?? '180');
@@ -33,6 +36,7 @@ async function treeSnapshot(root) {
   const parent = path.resolve(arg('--fixture-root') ?? path.join(kit, '.tmp'));
   await fs.mkdir(parent, { recursive: true });
   const root = await fs.mkdtemp(path.join(parent, 'launch-'));
+  const output = path.resolve(arg('--output') ?? path.join(root, 'reviewer-launch-installed.json'));
   const workspace = path.join(root, 'Project', '工作區 with space');
   const repo = path.join(workspace, 'service'), runtime = path.join(root, 'native');
   const installRoot = profile === 'repository' ? repo : workspace;

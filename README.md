@@ -34,8 +34,12 @@ python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ## 維護
 
 ```powershell
-python -X utf8 -B scripts/workflow-kit-sources.py --archives-only
+python -X utf8 -B scripts/workflow-kit-sources.py
 python -X utf8 -B scripts/test.py
 ```
 
-完整回歸從本機 Git 取用[固定的歷史附件](test/fixtures/predecessors.json)，缺件時會指出所需的提交和路徑。日常建置使用現行快照。編修套件指引後，先以 `--freeze-workspace` 更新快照，再以建置器的 `--sync-installer` 更新受追蹤的安裝器。候選來源由 `--freeze --candidate-source TOOL=SHA` 選定。正式發行先核對來源及附件身分。
+完整回歸從本機 Git 取用[固定的歷史附件](test/fixtures/predecessors.json)，缺件時會指出所需的提交和路徑。日常建置使用現行快照。編修套件指引後，先以 `--freeze-workspace` 更新快照，再以建置器的 `--sync-installer` 更新受追蹤的安裝器。
+
+來源檢查預設只讀固定附件，`--archives-only` 可明確指定同一模式。比較本機來源時使用 `--source-repo TOOL=PATH`，可重複提供。凍結候選時同時指定 `--freeze --candidate-source TOOL=SHA --source-repo TOOL=PATH`。跨 Repo 測試以 `WORKFLOWKIT_WORKBENCH_ROOT` 指定已編譯的 GitlabWorkSpace checkout。
+
+聯合發版由 `scripts/release_manager.py --workspace <工作區>` 手動執行。若包含 GitlabWorkSpace，先提交一致的套件版本、鎖檔及發版目標。協調器在 main CI 通過後等待桌面驗收與正式 tag，再由 `resume` 核對發布結果。
