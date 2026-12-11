@@ -1,11 +1,22 @@
 """Export the installer's read-only status dependency closure for the Extension."""
 import argparse
 import ast
+import base64
 import json
+import lzma
 from itertools import accumulate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def render_catalog(name: str, data: dict) -> str:
+    serialized = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    if json.loads(serialized) != data:
+        raise ValueError(f'{name} must round-trip through JSON')
+    encoded = base64.b64encode(lzma.compress(serialized, preset=6))
+    lines = '\n'.join(f'    {encoded[start:start + 96]!r}' for start in range(0, len(encoded), 96))
+    return f'{name} = json.loads(decompress(b64decode(\n{lines},\n    validate=True,\n)))'
 
 
 def render_with_support(installer: Path) -> tuple[str, dict]:
@@ -39,9 +50,16 @@ def render_with_support(installer: Path) -> tuple[str, dict]:
                 names.add(child.id)
                 pending.append(child.id)
     selected = {id(definitions[name]) for name in names if name in definitions}
+    catalogs = {
+        id(definitions[name]): render_catalog(name, ast.literal_eval(definitions[name].value))
+        for name in ('PROFILE_MANIFESTS', 'TRUSTED_PREDECESSORS') if name in names
+    }
     body = ['"""Generated from the verified WorkflowKit installer; status CLI only."""']
-    body.extend(source_segment(node) for node in tree.body
-                if isinstance(node, (ast.Import, ast.ImportFrom)) or id(node) in selected)
+    body.extend(source_segment(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom)))
+    if catalogs:
+        body.extend(['from base64 import b64decode', 'from lzma import decompress'])
+    body.extend(catalogs[id(node)] if id(node) in catalogs else source_segment(node)
+                for node in tree.body if id(node) in selected)
     body.append('''def inspect_cached_status(root_value, expected_version, installer, size, sha256):
     try:
         if not installer.is_absolute() or not 0 < size <= 16 * 1024 * 1024 or not re.fullmatch(r"[a-f0-9]{64}", sha256):

@@ -634,6 +634,10 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                         }
                         for skill, version in expected_versions.items():
                             self.assertEqual(version, status["upstreamVersions"][skill])
+                        reviewer = json.loads((target / '.agents/skills/merge-reviewer/capabilities.json').read_text(encoding='utf-8'))
+                        runner = json.loads((target / '.agents/gitlab-workspace-kit/runner-capabilities.json').read_text(encoding='utf-8'))
+                        self.assertIs(reviewer['features']['no_fetch'], True)
+                        self.assertIs(runner['review_launch_no_fetch'], True)
                         self.assertEqual("bmad-workflow" in status["capabilities"], bmad_mode == "bundled")
 
     def test_fresh_and_existing_wiki_installations_preserve_user_state(self) -> None:

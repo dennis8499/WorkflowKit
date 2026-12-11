@@ -128,6 +128,8 @@ with patch.object(Path, "open", denied):
             return {str(item): (item.stat().st_mtime_ns, digest(item)) for item in self.root.rglob('*') if item.is_file()}
 
         before = snapshot()
+        runner_capabilities = json.loads((runner.parent / 'runner-capabilities.json').read_text(encoding='utf-8'))
+        self.assertIs(runner_capabilities['review_launch_no_fetch'], True)
         self.assertTrue(invoke('preflight')['valid'])
         schema = invoke('schema', '--', '--operation', 'author')
         self.assertEqual('MergeReviewOperationSchema/v1', schema['schema'])
@@ -135,6 +137,8 @@ with patch.object(Path, "open", denied):
         self.assertEqual(before, snapshot())
         self.assertFalse(runtime.exists())
         started = invoke('start')
+        self.assertIs(started['no_fetch'], True)
+        self.assertEqual(started['network_activity']['fetch_attempt_count'], 0)
         context = Path(started['context_dir'])
         self.assertEqual('merge-reviewer-authoring/v1', json.loads((context / 'draft.json').read_text(encoding='utf-8'))['schema'])
         self.assertEqual(str(context), invoke('start')['context_dir'])
@@ -180,6 +184,7 @@ with patch.object(Path, "open", denied):
                 self.assertTrue(capabilities['features']['publication_retry'])
                 draft_arguments = []
                 if tool == 'merge-reviewer':
+                    self.assertIs(capabilities['features']['no_fetch'], True)
                     self.assertIn('compact', capabilities['draft_formats'])
                     self.assertTrue(capabilities['features']['read_only_artifact_view'])
                     self.assertTrue(capabilities['features']['batch_artifact_view'])

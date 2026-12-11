@@ -1,4 +1,5 @@
 """Exercise the packaged read-only adapter with an authenticated historical API fixture."""
+import ast
 import hashlib
 import json
 import os
@@ -101,6 +102,24 @@ class ExportedStatusTests(unittest.TestCase):
         self.assertEqual([], list(self.project.iterdir()))
         catalog = json.loads(self.helper.with_suffix('.json').read_bytes())
         self.assertIn(catalog['version'], catalog['versions'])
+
+    def test_compact_status_export_preserves_all_trust_records(self):
+        source = (ROOT / 'resources/workflow-kit-installer.py').read_text(encoding='utf-8')
+        catalog_names = {'PROFILE_MANIFESTS', 'TRUSTED_PREDECESSORS'}
+        catalogs = {
+            node.targets[0].id: node for node in ast.parse(source).body
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id in catalog_names
+        }
+        self.assertEqual(catalog_names, set(catalogs))
+        exported = runpy.run_path(str(self.helper))
+        lines = source.splitlines(keepends=True)
+        original_size = 0
+        for name, node in catalogs.items():
+            with self.subTest(catalog=name):
+                self.assertEqual(ast.literal_eval(node.value), exported[name])
+                original_size += len(''.join(lines[node.lineno - 1:node.end_lineno]).encode('utf-8'))
+        self.assertLess(self.helper.stat().st_size, original_size // 4)
 
     def identity_markers(self):
         helper = runpy.run_path(str(self.helper))

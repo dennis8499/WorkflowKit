@@ -1,6 +1,7 @@
 {
   "schema": "WorkflowKitRunnerCapabilities/v1",
   "review_launch_request": 1,
+  "review_launch_no_fetch": true,
   "read_only_inspection": true,
   "read_only_manifest_sha256": true,
   "ba_verification": 1,
