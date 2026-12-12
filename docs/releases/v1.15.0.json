@@ -1,9 +1,11 @@
 {
-  "candidate": "19a45f7f78b0dcf97373a538c16fe4c29dd74f03",
-  "dependencies": {},
+  "candidate": "a10f06c1892711c629f5e7028b6fe810bfad0458",
+  "dependencies": {
+    "MergeReviewer": "33366fc19280466721c36cc0da65f4eff540c4e2"
+  },
   "previousTag": "v1.14.0",
   "repository": "WorkflowKit",
-  "runId": "20261212T095646Z-9f06ea74",
+  "runId": "20261212T102622Z-854c510b",
   "schema": "workspace-release/v1",
   "targetVersion": "1.15.0"
 }

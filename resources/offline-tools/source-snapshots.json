@@ -789,11 +789,11 @@
       "version": "0.2.0"
     },
     "merge-reviewer": {
-      "archiveSha256": "3fdaf1eb90808032bc1307c0c23e213e179f6118473b26126f5094711be1e89d",
-      "commit": "c708475f0c2c0222c5dc3fbaa9c4e81c70521a43",
+      "archiveSha256": "777785a75117994cb5c3b2a245e21a1a64cc828baeb5de5a3ef43c6666086725",
+      "commit": "33366fc19280466721c36cc0da65f4eff540c4e2",
       "dirty": false,
       "entryRoot": "merge-reviewer",
-      "filename": "merge-reviewer-0.27.4-candidate-c708475f0c2c.zip",
+      "filename": "merge-reviewer-0.27.4.zip",
       "files": {
         "SKILL.md": "cb52acb66b64bacc50aece45164bba0e0e2a3a25e193926036e9e0c761617633",
         "VERSION": "8220e8fed948ca94c8d47bd635dec2025edfb1fbbbb0254a4a7903abeb4d3c52",
@@ -850,7 +850,7 @@
         "scripts/workspace_report.py": "d52db7cb037ca716c7d343ff15d8bc01e0282c365bffe74d781be383afde0b73"
       },
       "repository": "MergeReviewer",
-      "sourceKind": "local-candidate",
+      "sourceKind": "official-release",
       "treeSha256": "4d44931da12e030ad9692e732973007aa9d604a416fa8cd8b20cb3a67a1b232d",
       "version": "0.27.4"
     },
