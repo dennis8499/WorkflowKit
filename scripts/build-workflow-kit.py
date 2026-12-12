@@ -50,10 +50,10 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'payload_sha256': '788e214ce2eecfb95591d822cbd1c6b60995917b51c40e94344b53d31070b1d5'},
  {'id': 'commit-reviewer',
   'repository': 'CommitReviewer',
-  'asset': 'commit-reviewer-0.1.1.zip',
-  'filename': 'commit-reviewer-0.1.1.zip',
-  'version': '0.1.1',
-  'sha256': 'd41a756c415b3d41ce4b27f97970e56dabccc5e8415cec04d799886be1bbffce'},
+  'asset': 'commit-reviewer-0.2.0.zip',
+  'filename': 'commit-reviewer-0.2.0.zip',
+  'version': '0.2.0',
+  'sha256': '7acc51b7ea39d6b0f5a803fb5d63f6da20b0dfb8ece10bfc65b99c87a94932e3'},
  {'id': 'bmad-method',
   'repository': 'bmad-code-org/BMAD-METHOD',
   'asset': 'bmad-method-7.2.0-codex.zip',
@@ -489,7 +489,7 @@ def build(*, sync_installer: bool = False, source_repos: list[str] | None = None
     ).encode("utf-8"))
     capabilities = sorted(["ba-verification", "functional-exploration", "ingest", "query", "lint", "audit", "adr", "synthesis",
                            "business-analysis", "system-analysis", "system-design", "notebooklm-export", "archaeology",
-                           "merge-repo", "release-review", "commit-draft", "mr-precheck", "bmad-workflow", "bmad-entrypoints", "visualize"])
+                           "merge-repo", "release-review", "commit-draft", "mr-precheck", "commit-identity-freshness-v2", "bmad-workflow", "bmad-entrypoints", "visualize"])
     native_hashes = {name: digest(data) for name, data in sorted(native_payload.items())}
     manifest["capabilities"] = capabilities
     manifest["wikiInstalledVersionSha256"] = digest(files["framework/VERSION"])

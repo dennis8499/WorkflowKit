@@ -56,7 +56,7 @@ class CommitReviewerIntegrationTests(unittest.TestCase):
                 self.git(repo, 'switch', '-c', 'feature/test')
                 installed, data = self.install(target, profile=profile)
                 self.assertEqual(0, installed.returncode, data)
-                self.assertTrue({'commit-draft', 'mr-precheck'} <= set(self.status(target)['capabilities']))
+                self.assertTrue({'commit-draft', 'mr-precheck', 'commit-identity-freshness-v2'} <= set(self.status(target)['capabilities']))
                 for mode in ('commit', 'mr'):
                     (repo / 'feature.txt').write_text('staged\n', encoding='utf-8')
                     self.git(repo, 'add', 'feature.txt')
@@ -84,6 +84,18 @@ class CommitReviewerIntegrationTests(unittest.TestCase):
                     self.assertEqual(repo / 'review-reports', Path(result['report']).parent)
                     self.assertNotIn('+unstaged', Path(captured['patch']).read_text(encoding='utf-8'))
                     self.assertEqual(before, self.git(repo, 'diff', '--cached', '--binary'))
+                    if mode == 'commit':
+                        changed_alias = self.helper(target, 'verify', '--snapshot', captured['snapshot'], '--self-email=different@example.test')
+                        self.assertEqual(3, changed_alias.returncode, changed_alias.stderr or changed_alias.stdout)
+                        # The installed package must invalidate old evidence after identity mapping changes.
+                        mailmap = repo / '.mailmap'
+                        mailmap.write_text('Developer <dev@example.test> Other <other@example.test>\n', encoding='utf-8')
+                        stale = self.helper(target, 'verify', '--snapshot', captured['snapshot'])
+                        self.assertEqual(3, stale.returncode, stale.stderr or stale.stdout)
+                        stale_report = self.helper(target, 'report', '--snapshot', captured['snapshot'], '--analysis', analysis_path)
+                        self.assertEqual(3, stale_report.returncode, stale_report.stderr or stale_report.stdout)
+                        self.assertFalse(json.loads(stale_report.stdout)['ready'])
+                        mailmap.unlink()
 
     def test_official_140_upgrade_and_rollback_preserve_user_content_in_both_profiles(self):
         archive = fixtures.historical('1.4.0', 'workflow-kit.tar.xz')

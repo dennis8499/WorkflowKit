@@ -9,6 +9,7 @@
       "bmad-workflow",
       "business-analysis",
       "commit-draft",
+      "commit-identity-freshness-v2",
       "functional-exploration",
       "ingest",
       "lint",
@@ -31,6 +32,7 @@
       "bmad-workflow",
       "business-analysis",
       "commit-draft",
+      "commit-identity-freshness-v2",
       "functional-exploration",
       "ingest",
       "lint",
@@ -767,24 +769,24 @@
       "version": "0.8.2"
     },
     "commit-reviewer": {
-      "archiveSha256": "d41a756c415b3d41ce4b27f97970e56dabccc5e8415cec04d799886be1bbffce",
-      "commit": "89b7e14e23b1c4a86478a5f3fe268524d1cd8657",
+      "archiveSha256": "7acc51b7ea39d6b0f5a803fb5d63f6da20b0dfb8ece10bfc65b99c87a94932e3",
+      "commit": "05da751900ef003ca1ff4f300ee14e692a6313c2",
       "dirty": false,
       "entryRoot": "commit-reviewer",
-      "filename": "commit-reviewer-0.1.1.zip",
+      "filename": "commit-reviewer-0.2.0.zip",
       "files": {
-        "SKILL.md": "f6658f20528e03bcbfd153b3292a305102fd542c466ed28447e23ebbff1c3d22",
-        "VERSION": "80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c",
+        "SKILL.md": "5298100f9a8f568fd344edf7fb05a02c8dbdfb4a00ad0a081853f17941e216ff",
+        "VERSION": "1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
         "agents/openai.yaml": "3f7d0fcb0d51d80d0058bae4585ca2169900dd193c94a675be3860566b481b92",
         "assets/mr-report.md": "077bdd6d7b4e92d3878dd3c0f44d950f7e412e0ba82285c1edfc1f0e712ec40e",
-        "references/workflow.md": "f8bdcbb227a1e48436f752c96aeb7601368f2e255fe37628d4a90ed734e83e1c",
-        "scripts/commit_review.py": "30acf1c285cddfce102da67d5a0e32f633afca38ac5afbf46e0586f7c3546412",
-        "scripts/git_evidence.py": "c10fca1e334bc5d5af0154c6680bbea26dc77237b0c04d3094eeb23c4d2956eb"
+        "references/workflow.md": "229b59626fe87eb7f46be7ced70a4d94bc4c1de8ab2bde216d034026154c5d59",
+        "scripts/commit_review.py": "0ae5c166c3970978482385d78e03d681ded606c0ec2199972656858952e7a900",
+        "scripts/git_evidence.py": "17475c24b4e074611aeb63a44b3434ec13d85a6f482578909507eeb99c2d31a6"
       },
       "repository": "CommitReviewer",
-      "sourceKind": "official-release",
-      "treeSha256": "50809464d0cbcb510e881739b40822320f1001a3d0c35f46f2cadc1b00642af8",
-      "version": "0.1.1"
+      "sourceKind": "local-snapshot",
+      "treeSha256": "5c62084b3b3d9e9d393b014d61486d0ac67cec30bc94b0d0de7075feb99d39df",
+      "version": "0.2.0"
     },
     "merge-reviewer": {
       "archiveSha256": "ed37a74a386f538f69e026274a2fc3ca804b3fd121995428999cd5a21f5dca7b",
