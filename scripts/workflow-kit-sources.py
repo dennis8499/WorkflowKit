@@ -181,12 +181,16 @@ def verify_bmad_source(record: dict) -> dict[str, str]:
 
 
 def workspace_files(root: Path) -> dict[str, str]:
+    builder = load_module('kit_workspace_tree', Path(__file__).with_name('build-workflow-kit.py'))
+    base = root / 'resources/workflow-kit'
+    try:
+        builder.filesystem_path(base).lstat()
+    except FileNotFoundError:
+        return {}
     files = {}
-    for path in sorted((root / 'resources/workflow-kit').rglob('*')):
-        if path.is_symlink():
-            raise ValueError(f'Workspace overlay or profile contains a link: {path}')
-        if path.is_file() and '__pycache__' not in path.parts and path.suffix not in ('.pyc', '.pyo', '.zip'):
-            files[path.relative_to(root).as_posix()] = digest(path.read_bytes())
+    for relative, path in builder.regular_tree_files(base):
+        if '__pycache__' not in relative.parts and path.suffix not in ('.pyc', '.pyo', '.zip'):
+            files['resources/workflow-kit/' + relative.as_posix()] = digest(path.read_bytes())
     return files
 
 

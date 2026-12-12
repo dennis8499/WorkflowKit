@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 from pathlib import Path
 import pprint
 import shutil
@@ -31,6 +32,40 @@ def select_test_pins(workspace, *tools):
 
 
 class SourceSummaryTests(unittest.TestCase):
+    def test_workspace_snapshot_propagates_directory_read_errors(self):
+        with tempfile.TemporaryDirectory(prefix='kit-scan-error-') as temporary:
+            root = Path(temporary)
+            (root / 'resources/workflow-kit').mkdir(parents=True)
+            with mock.patch.object(sources.os, 'scandir', side_effect=PermissionError('unreadable overlay')):
+                with self.assertRaisesRegex(PermissionError, 'unreadable overlay'):
+                    sources.workspace_files(root)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows extended paths are platform-specific')
+    def test_long_overlay_file_is_snapshotted_and_applied(self):
+        with tempfile.TemporaryDirectory(prefix='kit-longpath-') as temporary:
+            container = Path(temporary).resolve()
+            root = container / ('r' * 90)
+            root.mkdir()
+            extended = Path('\\\\?\\' + str(root))
+            overlay = extended / 'resources/workflow-kit/overlays/probe'
+            path = overlay / ('a' * 45) / (('b' * 60) + '.mjs')
+            try:
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b'long path overlay\n')
+                self.assertGreater(len(str(path)) - 4, 260)
+                relative = 'resources/workflow-kit/overlays/probe/' + ('a' * 45) + '/' + (('b' * 60) + '.mjs')
+                self.assertEqual(sources.workspace_files(root)[relative], sources.digest(b'long path overlay\n'))
+                spec = importlib.util.spec_from_file_location('longpath_kit_builder', ROOT / 'scripts/build-workflow-kit.py')
+                builder = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(builder)
+                files = {}
+                builder.apply_overlay(files, 'probe', root / 'resources/workflow-kit/overlays/probe')
+                self.assertEqual(files['payload/' + ('a' * 45) + '/' + (('b' * 60) + '.mjs')], b'long path overlay\n')
+            finally:
+                # The exact fresh child of the test fixture is the only recursive target.
+                self.assertTrue(root.resolve().is_relative_to(container))
+                shutil.rmtree(extended)
+
     def test_snapshot_rejects_missing_extra_and_changed_kit_files(self):
         baseline = json.loads(sources.SNAPSHOTS.read_text(encoding='utf-8'))
         runner = 'resources/workflow-kit/common/run.py'

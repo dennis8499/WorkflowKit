@@ -36,10 +36,10 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'root': 'codebase-llm-wiki-codex-0.8.4'},
  {'id': 'merge-reviewer',
   'repository': 'MergeReviewer',
-  'asset': 'merge-reviewer-0.27.3.zip',
-  'filename': 'merge-reviewer-0.27.3.zip',
-  'version': '0.27.3',
-  'sha256': '836026755d57b7c9f4ae1772e6cb28af5b45dad785d0f2f3eac15ba77fe4407e'},
+  'asset': 'merge-reviewer-0.27.4-candidate-3df6f10c5f76.zip',
+  'filename': 'merge-reviewer-0.27.4-candidate-3df6f10c5f76.zip',
+  'version': '0.27.4',
+  'sha256': '1edf36d8203ae91e4ce7f9ccbc9b65cb2b37f038acc4a9165d4099e9c4a6f875'},
  {'id': 'release-reviewer',
   'repository': 'ReleaseReviewer',
   'asset': 'release-reviewer-0.13.1.zip',
@@ -65,6 +65,40 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
 
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def filesystem_path(path: Path) -> Path:
+    """Use Windows extended paths so deep checkouts cannot hide inputs."""
+    value = os.path.abspath(path)
+    if os.name != 'nt' or value.startswith('\\\\?\\'):
+        return Path(value)
+    if value.startswith('\\\\'):
+        return Path('\\\\?\\UNC\\' + value[2:])
+    return Path('\\\\?\\' + value)
+
+
+def regular_tree_files(root: Path):
+    """Yield regular files without following links or swallowing read errors."""
+    base = filesystem_path(root)
+    info = base.lstat()
+    reparse = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+    if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & reparse or not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f'Unsafe source directory: {root}')
+    pending = [(base, PurePosixPath())]
+    while pending:
+        directory, relative = pending.pop()
+        with os.scandir(directory) as stream:
+            entries = sorted(stream, key=lambda entry: entry.name)
+        for entry in entries:
+            child = Path(entry.path)
+            name = relative / entry.name
+            info = entry.stat(follow_symlinks=False)
+            if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & reparse:
+                raise ValueError(f'Source tree contains a link: {child}')
+            if stat.S_ISDIR(info.st_mode):
+                pending.append((child, name))
+            elif stat.S_ISREG(info.st_mode):
+                yield name, child
 
 
 def source_summary(upstream: dict[str, dict[str, str]]) -> list[str]:
@@ -242,17 +276,13 @@ def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
 
 def apply_overlay(files: dict[str, bytes], overlay_id: str, overlay_root: Path,
                   destination_prefix: str = "", excluded=()) -> dict[str, object]:
-    if overlay_root.is_symlink() or not overlay_root.is_dir():
+    if filesystem_path(overlay_root).is_symlink() or not filesystem_path(overlay_root).is_dir():
         raise ValueError(f"Missing or unsafe {overlay_id} overlay directory: {overlay_root}")
     added: dict[str, str] = {}
     replaced: dict[str, dict[str, str]] = {}
     count = 0
-    for path in sorted(overlay_root.rglob("*")):
-        if path.is_symlink():
-            raise ValueError(f"Overlay resources cannot be symlinks: {path}")
-        if not path.is_file():
-            continue
-        relative = path.relative_to(overlay_root).as_posix()
+    for relative_path, path in regular_tree_files(overlay_root):
+        relative = relative_path.as_posix()
         if relative in excluded:
             continue
         if '__pycache__' in PurePosixPath(relative).parts or path.suffix in ('.pyc', '.pyo'):
@@ -322,7 +352,7 @@ def _wiki_config_files() -> dict[str, bytes]:
 def kit_skill_files() -> dict[str, bytes]:
     """Collect kit-owned Skills once for both profiles without modifying upstream."""
     files: dict[str, bytes] = {}
-    source_root = PROFILE / "skills"
+    source_root = filesystem_path(PROFILE / "skills")
     if source_root.is_symlink() or getattr(source_root, "is_junction", lambda: False)() or not source_root.is_dir():
         raise ValueError("Missing or unsafe kit Skills directory")
     for name in KIT_SKILLS:
@@ -331,12 +361,10 @@ def kit_skill_files() -> dict[str, bytes]:
             raise ValueError(f"Missing or unsafe kit Skill: {name}")
         if not (directory / "SKILL.md").is_file():
             raise ValueError(f"Kit Skill is missing SKILL.md: {name}")
-        for path in sorted(directory.rglob("*")):
-            if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
-                raise ValueError(f"Kit Skill resources cannot be links: {path}")
-            if not path.is_file() or "__pycache__" in path.parts or path.suffix in (".pyc", ".pyo"):
+        for relative_path, path in regular_tree_files(directory):
+            if "__pycache__" in relative_path.parts or path.suffix in (".pyc", ".pyo"):
                 continue
-            relative = checked_path(path.relative_to(directory).as_posix())
+            relative = checked_path(relative_path.as_posix())
             data = path.read_bytes()
             if len(data) > MAX_FILE_BYTES:
                 raise ValueError(f"Kit Skill resource exceeds file limit: {path}")
@@ -414,11 +442,9 @@ def build(*, sync_installer: bool = False, source_repos: list[str] | None = None
 
     # Common extensions live outside native Skills so both profiles share the runner.
     common = PROFILE / "common"
-    for path in sorted(common.rglob("*")):
-        if path.is_symlink():
-            raise ValueError("Common kit resources cannot be symlinks")
-        if path.is_file() and "__pycache__" not in path.parts and path.suffix not in (".pyc", ".pyo"):
-            relative = checked_path(path.relative_to(common).as_posix())
+    for relative_path, path in regular_tree_files(common):
+        if "__pycache__" not in relative_path.parts and path.suffix not in (".pyc", ".pyo"):
+            relative = checked_path(relative_path.as_posix())
             files[f"payload/.agents/gitlab-workspace-kit/{relative}"] = path.read_bytes()
 
     for name, data in kit_skill_files().items():
