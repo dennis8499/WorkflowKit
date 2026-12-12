@@ -789,11 +789,11 @@
       "version": "0.2.0"
     },
     "merge-reviewer": {
-      "archiveSha256": "1edf36d8203ae91e4ce7f9ccbc9b65cb2b37f038acc4a9165d4099e9c4a6f875",
-      "commit": "3df6f10c5f76deea482404d738f99e98a7f58cd1",
+      "archiveSha256": "3fdaf1eb90808032bc1307c0c23e213e179f6118473b26126f5094711be1e89d",
+      "commit": "c708475f0c2c0222c5dc3fbaa9c4e81c70521a43",
       "dirty": false,
       "entryRoot": "merge-reviewer",
-      "filename": "merge-reviewer-0.27.4-candidate-3df6f10c5f76.zip",
+      "filename": "merge-reviewer-0.27.4-candidate-c708475f0c2c.zip",
       "files": {
         "SKILL.md": "cb52acb66b64bacc50aece45164bba0e0e2a3a25e193926036e9e0c761617633",
         "VERSION": "8220e8fed948ca94c8d47bd635dec2025edfb1fbbbb0254a4a7903abeb4d3c52",
@@ -830,7 +830,7 @@
         "scripts/review_coordinator.py": "7b5c2f2132eb4b356ce202361c4a07bca053aabb7dd5e55c54a5c9bf13bb4c27",
         "scripts/review_dependencies.py": "5f13f68beb824d64aee2d4152837ea0936c4209085bd78b654e4a1024615e96b",
         "scripts/review_diagnostics.py": "59e2f044efd2f8f6e295040c93b76b3adedd8e4a8a50600310b5581064082e91",
-        "scripts/review_flow.py": "44bc792efd2eb79fb2f0766d1582b017f3a8b6f0586e6e0be66d9bbbd2054cb5",
+        "scripts/review_flow.py": "d931ed4574cd25b947dd8e9a3d51d73726446d9dd4add50e12a1a79f37171fc1",
         "scripts/review_hunks.py": "9c75a8fb2d9ef7ef553b564e41af0aee77713de512e9f970686ce13ebed2b68b",
         "scripts/review_manifest_recovery.py": "17797b2971ad310eea344ef85c36933c8773fc5e397943aecefeba28fcf17e8b",
         "scripts/review_operation_schema.py": "d25308e3b191bee1677fceb962e441b14d03f2076a82d99b01121c2231bbbdbd",
@@ -851,7 +851,7 @@
       },
       "repository": "MergeReviewer",
       "sourceKind": "local-candidate",
-      "treeSha256": "eed77a73a1bde5f9d38937800e5aff12e4a4315739ad2bfe34b4ad256e146b9a",
+      "treeSha256": "4d44931da12e030ad9692e732973007aa9d604a416fa8cd8b20cb3a67a1b232d",
       "version": "0.27.4"
     },
     "release-reviewer": {
