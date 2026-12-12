@@ -42,12 +42,12 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'sha256': 'ed37a74a386f538f69e026274a2fc3ca804b3fd121995428999cd5a21f5dca7b'},
  {'id': 'release-reviewer',
   'repository': 'ReleaseReviewer',
-  'asset': 'release-reviewer-0.13.0.zip',
-  'filename': 'release-reviewer-0.13.0.zip',
-  'version': '0.13.0',
-  'sha256': '03ec1a364d5b4c49ab800ec043b1b803c18d28b43b0683af25073b27d278c89a',
+  'asset': 'release-reviewer-0.13.1-candidate-02a3bd756ec7.zip',
+  'filename': 'release-reviewer-0.13.1-candidate-02a3bd756ec7.zip',
+  'version': '0.13.1',
+  'sha256': '2b498759f114f206afb0e31cf5a3f6b4a353d7674fa87749732a3e1be3bb280a',
   'minimum_version': '0.12.0',
-  'payload_sha256': 'a65e3b1e9c05915aaefbdd43543452cb96488538c5efa8f76daf62a9e7701f4e'},
+  'payload_sha256': '788e214ce2eecfb95591d822cbd1c6b60995917b51c40e94344b53d31070b1d5'},
  {'id': 'commit-reviewer',
   'repository': 'CommitReviewer',
   'asset': 'commit-reviewer-0.1.1.zip',
@@ -219,8 +219,20 @@ def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
             if name in values:
+                # Keep the growing trust catalog as Python literals so offline
+                # status exporters can inspect it without executing the installer.
+                # One record per line avoids indentation overhead for each file.
+                formatted = pprint.pformat(values[name], width=110, sort_dicts=True)
+                if name == "TRUSTED_PREDECESSORS":
+                    parts = []
+                    for key, value in sorted(values[name].items()):
+                        if isinstance(value, list):
+                            parts.append(f"    {key!r}: [\n" + "".join(f"        {item!r},\n" for item in value) + "    ],\n")
+                        else:
+                            parts.append(f"    {key!r}: {value!r},\n")
+                    formatted = "{\n" + "".join(parts) + "}"
                 edits.append((node.lineno - 1, node.end_lineno,
-                              name + " = " + pprint.pformat(values[name], width=110, sort_dicts=True) + "\n"))
+                              name + " = " + formatted + "\n"))
     if len(edits) != len(values):
         raise ValueError("Installer metadata assignments changed.")
     for start, end, replacement in reversed(edits):

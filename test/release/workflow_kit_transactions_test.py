@@ -153,6 +153,32 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                     with self.assertRaises(installer.KitError):
                         installer.trusted_package(changed)
 
+    def test_1_14_1_candidate_predecessor_profiles_remain_exactly_trusted(self):
+        # These hashes come from the committed candidate's four profile variants,
+        # before ReleaseReviewer was updated from 0.13.0 to 0.13.1.
+        expected = {
+            ('group', 'bundled'): 'd8b18962bbdf076354643f67e044726a64b8168297ea7149e291274cc4b9a512',
+            ('group', 'external'): 'a7a1fa4c07f93508e82bb0f81e39b0287bc7973b8f9c8f03a11d20c4c45e29d9',
+            ('repository', 'bundled'): 'dd805f600956bcabcc343e3565fe6ff420f55c254cacfe07571e423c80aa2f72',
+            ('repository', 'external'): '5c8c9b6dd033885d63fabfd53a71c8563ceb81df67fba6db89413829616bdc54',
+        }
+        rows = [row for row in TRUST['packages'] if row['version'] == '1.14.1'
+                and row['upstream'].get('release-reviewer', {}).get('version') == '0.13.0'
+                and row['payloadSha256'] in expected.values()]
+        self.assertEqual(expected, {(row['profile'], row['bmadMode']): row['payloadSha256'] for row in rows})
+        self.assertEqual(4, len(rows))
+        for row in rows:
+            with self.subTest(profile=row['profile'], bmadMode=row['bmadMode']):
+                raw = {key: copy.deepcopy(row[key]) for key in
+                       ('version', 'profile', 'bmadMode', 'payloadSha256', 'upstream', 'overlays', 'skills')}
+                raw.update(installedRoot=str(self.group), files={**row['files'], **row['wikiFiles']})
+                if row['bmadMode'] == 'bundled':
+                    raw['files'].update(installer.legacy_bmad_identity(raw, row))
+                self.assertEqual(row['payloadSha256'], installer.trusted_package(raw)['payloadSha256'])
+                raw['files'][next(iter(row['files']))] = 'e' * 64
+                with self.assertRaises(installer.KitError):
+                    installer.trusted_package(raw)
+
     def test_real_predecessors_upgrade_repeat_and_rollback_from_versioned_fixtures(self):
         cases = (
             ("1.2.0", "group", "bundled"),
