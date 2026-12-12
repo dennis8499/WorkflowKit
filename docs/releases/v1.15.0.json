@@ -1,11 +1,11 @@
 {
-  "candidate": "a10f06c1892711c629f5e7028b6fe810bfad0458",
+  "candidate": "83782a90c832e798e5b09d5c457908bac8b63963",
   "dependencies": {
-    "MergeReviewer": "33366fc19280466721c36cc0da65f4eff540c4e2"
+    "code-base-llm-wiki": "c21b7050737b63591a5ad4277f33fded93c416e0"
   },
   "previousTag": "v1.14.0",
   "repository": "WorkflowKit",
-  "runId": "20261212T102622Z-854c510b",
+  "runId": "20261212T120224Z-b7c8031a",
   "schema": "workspace-release/v1",
   "targetVersion": "1.15.0"
 }
