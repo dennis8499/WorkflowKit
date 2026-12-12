@@ -215,10 +215,11 @@ class PlanningTests(GitFixture):
 
     def test_workspace_current_release_highlights_follow_pins_without_rewriting_older_history(self):
         root = self.workspace / 'GitlabWorkSpace'
-        (root / 'README.md').write_text('# Workspace\n\n## 1.0.0 更新\nWiki 0.6.3\n\n## 0.9.0 更新\nWiki 0.6.3\n', encoding='utf-8')
+        (root / 'README.md').write_text('# Workspace\n\n## 1.0.1 更新\nWiki 0.6.3\n\n## 1.0.0 更新\nWiki 0.6.3\n\n## 0.9.0 更新\nWiki 0.6.3\n', encoding='utf-8')
         release.refresh_workspace_readme(root, [('Wiki', '0.6.3', '0.6.4')], [])
         text = (root / 'README.md').read_text(encoding='utf-8')
-        self.assertIn('## 1.0.0 更新\nWiki 0.6.4', text)
+        self.assertIn('## 1.0.1 更新\nWiki 0.6.4', text)
+        self.assertIn('## 1.0.0 更新\nWiki 0.6.3', text)
         self.assertIn('## 0.9.0 更新\nWiki 0.6.3', text)
 
     def test_standalone_kit_readme_uses_version_file_without_extension_manifest(self):

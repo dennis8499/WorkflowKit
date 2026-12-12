@@ -94,7 +94,7 @@ def regular_tree_files(root: Path):
             name = relative / entry.name
             info = entry.stat(follow_symlinks=False)
             if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & reparse:
-                raise ValueError(f'Source tree contains a link: {child}')
+                raise ValueError(f'Source tree entries cannot be links: {child}')
             if stat.S_ISDIR(info.st_mode):
                 pending.append((child, name))
             elif stat.S_ISREG(info.st_mode):
