@@ -1,6 +1,6 @@
 # WorkflowKit
 
-WorkflowKit 1.15.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.5、MergeReviewer 0.27.4、ReleaseReviewer 0.13.1、CommitReviewer 0.2.0、Output Style 與 BMAD 7.2.0。
+WorkflowKit 1.15.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.6、MergeReviewer 0.27.4、ReleaseReviewer 0.13.1、CommitReviewer 0.2.0、Output Style 與 BMAD 7.2.0。
 
 隨附工具的上游提交與附件 SHA-256 記錄在 [來源快照](resources/offline-tools/source-snapshots.json)。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
 
