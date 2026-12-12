@@ -441,11 +441,11 @@
       "version": "7.2.0"
     },
     "codebase-wiki": {
-      "archiveSha256": "b00de1872d6fe77e5c53e9fae4dc85cec3c0c2cf08fad1abf752e43ded293500",
-      "commit": "0efd2e0012c99a3a1ab450c63a4604c90c3eae4d",
+      "archiveSha256": "b103e6896f3523678cf588e40eb6d0bd5b77a719c28e93d7fe6e70dfbd5e79c0",
+      "commit": "76c2e9d162df349ede4862dddd54df09bbb93ed1",
       "dirty": false,
-      "entryRoot": "codebase-llm-wiki-codex-0.8.3",
-      "filename": "codebase-llm-wiki-codex-0.8.3-candidate-0efd2e0012c9.zip",
+      "entryRoot": "codebase-llm-wiki-codex-0.8.4",
+      "filename": "codebase-llm-wiki-codex-0.8.4-candidate-76c2e9d162df.zip",
       "files": {
         ".agents/skills/codebase-wiki/SKILL.md": "d2fe7f2997fbaf23f2f80fa5db1a9deb4ad31d86c58f940ca45df112e8fdfc87",
         ".agents/skills/codebase-wiki/VERSION": "967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32",
@@ -507,7 +507,7 @@
         ".agents/skills/codebase-wiki/references/framework-maintenance.md": "bbe3f935e423e8cb1dc709f1c5545683964e4788719237b8fe0238985931799d",
         ".agents/skills/codebase-wiki/references/frontmatter-spec.md": "bebaa7ed36e1bbccae6df6063ce1e6192b08940536b20d04fea5744aa617c334",
         ".agents/skills/codebase-wiki/references/functional-exploration-workflow.md": "6b1a3264df09daa33df9335be9c142dfe355230d8b91ae75f2417722cbe587a9",
-        ".agents/skills/codebase-wiki/references/hooks-specification.md": "05a78a612556112b1ac98b4c22c638428ed5ae8323d8cdaed3c090f7de37d15e",
+        ".agents/skills/codebase-wiki/references/hooks-specification.md": "c41101838b7c7bd1b7150981eabdb78acfd0aa69eb484e41b3afa98b05d134c0",
         ".agents/skills/codebase-wiki/references/ingest-workflow.md": "a8037cf056dbcce983329bb43d8005498c98e63aaa5298df16f7f9b4837a6cfc",
         ".agents/skills/codebase-wiki/references/install-workflow.md": "94407ac7c3ae9f37da58b367070345fe318bdf93fc4c78641a8d5d79d177f971",
         ".agents/skills/codebase-wiki/references/intent-routing.md": "3f7cada1949bdb5af1b0e95d1eb763869363490073e32d8dce9a37c222005288",
@@ -530,7 +530,7 @@
         ".agents/skills/codebase-wiki/scripts/export-notebooklm.py": "481776008da5eefc5382604ac7022d51887f4491d2a9c8bc69ccec4f1d56a546",
         ".agents/skills/codebase-wiki/scripts/frontmatter.py": "ff5ca82b5129f058e7818ac8c42c79b4809a445b1977013631048f76be30cdae",
         ".agents/skills/codebase-wiki/scripts/functional_inventory.py": "3d5774ce9a0031377ea7d8454f743d803bc42b895cfd7e2fb08d270703dbcb5b",
-        ".agents/skills/codebase-wiki/scripts/hooks/common.py": "5e1693b489112b833407975051b9830a10579763ceb18176b582a45eaee7bfcf",
+        ".agents/skills/codebase-wiki/scripts/hooks/common.py": "5a6fa56617d5472c538e0dc973f01dfafe84b701afd13ae2f70e415b1bc99581",
         ".agents/skills/codebase-wiki/scripts/hooks/wiki-log-reminder.py": "0584845d838a85f3664ed11383b359a9c7ba5c70b7c5d7c56f26f13d18b86813",
         ".agents/skills/codebase-wiki/scripts/hooks/wiki-session-init.py": "07c99828b6e7ed6fc2dd36d7ad00264016bca61a94c636d06856e1aa89b98486",
         ".agents/skills/codebase-wiki/scripts/hooks/wiki-write-guard.py": "5c0444c67b05e9ec5425c9e80927b6f056437ef03c4ab7537a840d33ee1602c8",
@@ -546,7 +546,7 @@
         ".agents/skills/codebase-wiki/scripts/rebuild-index.py": "096d60408476cd8241f478fdee615bf7be5e924a4956b1de15b6ac4ff9b55faa",
         ".agents/skills/codebase-wiki/scripts/scan-project.py": "d293f69509e0a0c85a89d642b9ca568f5e19d9fbb354068a3716c3a4f3db5a8f",
         ".agents/skills/codebase-wiki/scripts/tgrep-search.py": "53b2e09b18cda940301dcdbd82b68f127939113861ef76a58903af7e75e10dd4",
-        ".agents/skills/codebase-wiki/scripts/validate-code-audit.py": "73623260a02163a52705bc93a3c6f69d9eb442eaa24824f56bdf2068abf4968f",
+        ".agents/skills/codebase-wiki/scripts/validate-code-audit.py": "dadd1732d9113b623fd0c519a72d8353b3fc49d4d9f117f23a0997dac402cfdf",
         ".agents/skills/codebase-wiki/scripts/validate-frontmatter.py": "187ec3f53e5c74e2ccfb7b553f41be42d2c5ad9929114107b5309584355ebf27",
         ".agents/skills/codebase-wiki/scripts/validate-log.py": "cfd751e857d93a5bb91d8f9f058ce02069fb035f9e752142989e25001ff25fe1",
         ".agents/skills/codebase-wiki/scripts/verify-ba.py": "6210326e0372a39374671cfdff6fdaeba78472b625edda6c2a117fa3c129da66",
@@ -760,13 +760,13 @@
         "AGENTS.md": "fffd323ff097f56cff42569c3a583abc5834ac61e619c68116acdcf39402168f",
         "Codex.md": "5b24a3fd2b343f8840af5f3f2b2b18737d69830dc9a36088ce98db74580d45b1",
         "LICENSE": "7be3f03eb9f3cfb406d92a04a472b43f033d6be38b818ecc4a3723f9aef0e14c",
-        "README.md": "74d9abebe92fe048c0574df292182c854c4e3fdea4c42cdb0b532c8797b64469",
-        "VERSION": "780363b8ef02ff7e83eb72709f6396b09dec21a26403bb44f58ea8d6757fe33d"
+        "README.md": "bb0030a5823d2df27a435880d7a13f2e4c9aa22521eb22bda02cc4c4dfdccea9",
+        "VERSION": "cf6a05db55c83ecdf0b3323be40d441e20f4bbd3860a3f4104a9dab70fbae161"
       },
       "repository": "code-base-llm-wiki",
       "sourceKind": "local-candidate",
-      "treeSha256": "38907bf928bdf794d7da89456ea31d12b21f6d39a8940b142348f98b01645b19",
-      "version": "0.8.3"
+      "treeSha256": "abae3cc2166eae4970b2b877978751336b2dbe262f4793bf6140b00f38a33a00",
+      "version": "0.8.4"
     },
     "commit-reviewer": {
       "archiveSha256": "71f8845e77254a44f8b12a5060edc5d78db25daa6996361192bfafb07b8bc533",
