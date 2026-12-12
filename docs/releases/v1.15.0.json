@@ -1,0 +1,9 @@
+{
+  "candidate": "19a45f7f78b0dcf97373a538c16fe4c29dd74f03",
+  "dependencies": {},
+  "previousTag": "v1.14.0",
+  "repository": "WorkflowKit",
+  "runId": "20261212T095646Z-9f06ea74",
+  "schema": "workspace-release/v1",
+  "targetVersion": "1.15.0"
+}

@@ -1,0 +1,10 @@
+{
+  "archiveSha256": "53d1665b51927cae113ea9969c3e1b9c82fcfc90ea877c585a7a57547ff6b0f4",
+  "installerSha256": "ba987450cc4cf80f894fbf9802e873076e5fb4596e552593c6ec20cf8a63d090",
+  "profiles": [
+    "group",
+    "repository"
+  ],
+  "sourceSha": "e24aa18f85b3d5a12fdff518f14b56aafb418bea",
+  "version": "1.14.0"
+}

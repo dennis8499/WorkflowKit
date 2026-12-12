@@ -441,11 +441,11 @@
       "version": "7.2.0"
     },
     "codebase-wiki": {
-      "archiveSha256": "b103e6896f3523678cf588e40eb6d0bd5b77a719c28e93d7fe6e70dfbd5e79c0",
+      "archiveSha256": "8bf03b9f6ca83fc7a38b8a78129624a764960c64b6cf3b33eae77e2a1562f44f",
       "commit": "76c2e9d162df349ede4862dddd54df09bbb93ed1",
       "dirty": false,
       "entryRoot": "codebase-llm-wiki-codex-0.8.4",
-      "filename": "codebase-llm-wiki-codex-0.8.4-candidate-76c2e9d162df.zip",
+      "filename": "codebase-llm-wiki-codex-0.8.4.zip",
       "files": {
         ".agents/skills/codebase-wiki/SKILL.md": "d2fe7f2997fbaf23f2f80fa5db1a9deb4ad31d86c58f940ca45df112e8fdfc87",
         ".agents/skills/codebase-wiki/VERSION": "967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32",
@@ -764,16 +764,16 @@
         "VERSION": "cf6a05db55c83ecdf0b3323be40d441e20f4bbd3860a3f4104a9dab70fbae161"
       },
       "repository": "code-base-llm-wiki",
-      "sourceKind": "local-candidate",
+      "sourceKind": "official-release",
       "treeSha256": "abae3cc2166eae4970b2b877978751336b2dbe262f4793bf6140b00f38a33a00",
       "version": "0.8.4"
     },
     "commit-reviewer": {
-      "archiveSha256": "71f8845e77254a44f8b12a5060edc5d78db25daa6996361192bfafb07b8bc533",
-      "commit": "87f169abf075054c25aa58aae7042f3c240d6fb6",
+      "archiveSha256": "50a02d11156cb3bbee86e06d5351787b5aa0685b231905cb10a6d2084c7a85a7",
+      "commit": "cb66edfc67c6714f1c2045484bbcf79d84df1357",
       "dirty": false,
       "entryRoot": "commit-reviewer",
-      "filename": "commit-reviewer-0.2.0-candidate-87f169abf075.zip",
+      "filename": "commit-reviewer-0.2.0.zip",
       "files": {
         "SKILL.md": "5298100f9a8f568fd344edf7fb05a02c8dbdfb4a00ad0a081853f17941e216ff",
         "VERSION": "1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
@@ -784,16 +784,16 @@
         "scripts/git_evidence.py": "0b2858c68676c82b6b5a186e1d54044786fec977ea8017b8c1627a624ed2a11d"
       },
       "repository": "CommitReviewer",
-      "sourceKind": "local-candidate",
+      "sourceKind": "official-release",
       "treeSha256": "31b0651431950b639add08435ad454a244ccb73a0ed4ae1912ed1c6ca151c7b3",
       "version": "0.2.0"
     },
     "merge-reviewer": {
-      "archiveSha256": "11f3899f771a7007d5a6546ad6bdfbb483c0ae44d845b49ef72946f8d703b2e7",
-      "commit": "c9153e3e851a65592a2a873a6d8e8d3eca744906",
+      "archiveSha256": "836026755d57b7c9f4ae1772e6cb28af5b45dad785d0f2f3eac15ba77fe4407e",
+      "commit": "d8743d1b0f56331a608c8d140bada8a5672f49ff",
       "dirty": false,
       "entryRoot": "merge-reviewer",
-      "filename": "merge-reviewer-0.27.3-candidate-c9153e3e851a.zip",
+      "filename": "merge-reviewer-0.27.3.zip",
       "files": {
         "SKILL.md": "cb52acb66b64bacc50aece45164bba0e0e2a3a25e193926036e9e0c761617633",
         "VERSION": "71949df520b01e11aba57d29ef42c948aec48d8f34a6fb75a5d5e02ab170346a",
@@ -850,16 +850,16 @@
         "scripts/workspace_report.py": "d52db7cb037ca716c7d343ff15d8bc01e0282c365bffe74d781be383afde0b73"
       },
       "repository": "MergeReviewer",
-      "sourceKind": "local-candidate",
+      "sourceKind": "official-release",
       "treeSha256": "fe10cb8a62153c831e4897bf772232acaa9956f30cc801e881061b2b30bf9e5d",
       "version": "0.27.3"
     },
     "release-reviewer": {
-      "archiveSha256": "7ed378e4b6a458cb6e62a084d5a640ecc890e9387023df0253a265d37c2194cb",
-      "commit": "0f9bc09641dfa1455a03f5f2496c7379e2330049",
+      "archiveSha256": "e035d3be92f3ce8d680326552d2de9ae593a3cb0b4b97d320939d38deaac28a2",
+      "commit": "483964a1273712e0af178114d5abc3550f22a1f0",
       "dirty": false,
       "entryRoot": "release-reviewer",
-      "filename": "release-reviewer-0.13.1-candidate-0f9bc09641df.zip",
+      "filename": "release-reviewer-0.13.1.zip",
       "files": {
         "SKILL.md": "0a723acb4ebe8c1b67809bf3d83cc54b0c5d1fb1e7f825dbdf7da192bda60de7",
         "VERSION": "82526503d51e2bc1964b180753ad02a7465227ae94c41752649d369faa203eab",
@@ -902,7 +902,7 @@
       },
       "payloadSha256": "a894faf27a0aad4310da041e0a07cd77f44972c2be0415efffe2216c3c685060",
       "repository": "ReleaseReviewer",
-      "sourceKind": "local-candidate",
+      "sourceKind": "official-release",
       "treeSha256": "afedbe43476fc2c9335ff65eb9a842af5dd2b29cd6faa481de4afb5611dc924e",
       "version": "0.13.1"
     }
@@ -928,7 +928,6 @@
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/vendor/archify/bin/archify.mjs": "175906c2287e86667ea7b23c829d2beecf8d62c920cabdc81579ee1cd8395206",
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/vendor/archify/bin/finalize.mjs": "8eb3fbe4724962e1bd02a9e47a54315c87697167f99500fad49cd8ac65886f64",
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/vendor/archify/bin/visual-check.mjs": "394ef7f4a5aa64592395c12f3dcbf5013f3961a5074cd8ce00e5c2a05e208469",
-    "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/vendor/archify/renderers/shared/atomic-output.mjs": "3e0031540454442120046a54c53c39e56feb231264fa2a3ad25ac53523d4e58a",
     "resources/workflow-kit/overlays/codebase-wiki/.agents/skills/codebase-wiki/SKILL.md": "eb05abfa95b56339164d5735bce9c95768480d12a0e888ba27b495bcffd2e84f",
     "resources/workflow-kit/profile.md": "8ccd2fa1eeb4f2f9e18a666934cb1c90ed671b72c54e8acccea17e847a213895",
     "resources/workflow-kit/repository-instructions.md": "faa177679ae94d665748e71f5541223399f50718909ac37ed1f95a576db249e2",
