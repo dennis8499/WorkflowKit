@@ -13,7 +13,7 @@ const workbench = path.resolve(process.env.WORKFLOWKIT_WORKBENCH_ROOT);
 const { readInstalledReviewerBinding } = require(path.join(workbench, 'out/src/workspace/installedReviewer.js'));
 const { saveReviewLaunchRequest } = require(path.join(workbench, 'out/src/workspace/reviewLaunch.js'));
 const { readReviewerCapabilities } = require(path.join(workbench, 'out/src/workspace/reviewerCapabilities.js'));
-const { reviewSessionActions } = require(path.join(workbench, 'out/src/workspace/reviewSessionProtocol.js'));
+const { reviewSessionActions } = require(path.join(workbench, 'out/src/workspace/reviewSessionPolicy.js'));
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const arg = name => { const index = process.argv.indexOf(name); return index < 0 ? undefined : process.argv[index + 1]; };
 async function treeSnapshot(root) {
