@@ -172,6 +172,72 @@ class ReviewLaunchTests(unittest.TestCase):
             self.assertNotIn("--read-only", json.loads(run.stdout)["args"])
         self.assertEqual(before, self.files())
 
+    def enable_v2(self, **options):
+        self.request.update(schema="ReviewLaunchRequest/v2", **options)
+        self.request["binding"]["workflow_kit_runner"]["review_launch_versions"] = [1, 2]
+        self.save()
+
+    def test_comparison_is_capability_gated_and_cannot_override_v1(self):
+        prior = "b" * 32
+        self.request["compare_with"] = prior
+        self.save()
+        self.assertNotEqual(0, self.invoke("start").returncode)
+        self.enable_v2()
+        self.assertNotEqual(0, self.invoke("start").returncode)
+        self.assertFalse(self.runtime.exists())
+        self.script.write_text(HELPER.replace("'operation_schema':True", "'compare_with':True"), encoding="utf-8")
+        self.request["binding"] = self.binding()
+        self.enable_v2()
+        run = self.invoke("start")
+        self.assertEqual(0, run.returncode, run.stderr)
+        self.assertEqual(["--compare-with", prior], json.loads(run.stdout)["args"][-2:])
+        self.assertNotIn("--compare-with", json.loads(self.invoke().stdout)["args"])
+        self.assertNotEqual(0, self.invoke("start", "--", "--compare-with", prior).returncode)
+
+    def test_v2_release_uses_one_literal_context_and_preserves_bound_options(self):
+        self.use_release()
+        self.write_release_manifest(features=dict(launch_preflight=True, read_only_inspection=True,
+                                                 review_history=True, fsmonitor_control=True, rollout_review=True))
+        self.bind_release()
+        peer = self.install / "關聯 專案"
+        peer.mkdir()
+        context = {"repositories": [{"path": str(peer), "rollout": {"current": "main", "planned": "release",
+                    "deploy_first": "entry", "rollback_first": "peer"}}]}
+        self.enable_v2(previous_request_id="b" * 32, workspace_context=context, no_fsmonitor=True)
+        before = self.files()
+        self.assertEqual(0, self.invoke("preflight").returncode)
+        self.assertEqual(before, self.files())
+        run = self.invoke("start")
+        self.assertEqual(0, run.returncode, run.stderr)
+        args = json.loads(run.stdout)["args"]
+        self.assertEqual(context, json.loads(args[args.index("--workspace-context-json") + 1]))
+        self.assertEqual("b" * 32, args[args.index("--previous-request-id") + 1])
+        self.assertIn("--no-fsmonitor", args)
+        self.assertNotIn("--no-fsmonitor", json.loads(self.invoke().stdout)["args"])
+        for invalid in ({"compare_with": "b" * 32}, {"previous_request_id": self.request["request_id"]},
+                        {"no_fsmonitor": 1}, {"workspace_context": {"repositories": context["repositories"] * 2}},
+                        {"workspace_context": {"repositories": [{"path": str(peer), "rollout": {"deploy_first": "bad"}}]}}):
+            self.enable_v2(**invalid)
+            self.assertNotEqual(0, self.invoke("preflight").returncode)
+            for key in invalid:
+                del self.request[key]
+
+    def test_doctor_is_bound_to_installation_and_verified_siblings(self):
+        self.script = self.install / ".agents/skills/codebase-wiki/scripts/doctor.py"
+        self.script.parent.mkdir(parents=True)
+        self.script.write_text("print('fixture doctor')", encoding="utf-8")
+        self.marker()
+        args = ["--root", str(self.install), "--format", "json"]
+        before = self.files()
+        run = self.raw(*args)
+        self.assertEqual(0, run.returncode, run.stderr)
+        self.assertEqual("fixture doctor", run.stdout.strip())
+        self.assertNotEqual(0, self.raw("--root", str(self.base), "--format", "json").returncode)
+        self.assertNotEqual(0, self.raw(*args, "--apply").returncode)
+        self.assertEqual(before, self.files())
+        self.script.with_name("other.py").write_text("changed", encoding="utf-8")
+        self.assertNotEqual(0, self.raw(*args).returncode)
+
     def test_release_status_continuations_keep_identity_and_are_readonly(self):
         cursor = "b" * 64 + ".184"
         self.assertNotEqual(0, self.invoke("status", "--", "--outcome-cursor", cursor).returncode)

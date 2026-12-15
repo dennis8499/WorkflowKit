@@ -18,6 +18,9 @@ SHA = re.compile(r"[a-f0-9]{64}")
 ACTIONS = ("start", "status", "view", "check", "finish", "cancel", "preflight", "schema")
 TOOLS = {"merge-reviewer": "compact", "release-reviewer": "v3"}
 RELEASE_CAPABILITY_MANIFEST = "release-capabilities.json"
+ADVANCED = {"merge-reviewer": {"compare_with": "compare_with"},
+            "release-reviewer": {"previous_request_id": "review_history", "workspace_context": "rollout_review",
+                                 "no_fsmonitor": "fsmonitor_control"}}
 RELEASE_CURSORS = {"--outcome-cursor": "published_outcome_paging",
                    "--network-log-cursor": "published_network_log_paging"}
 VIEW_OPTIONS = {"--artifact", "--artifact-scope", "--pointer", "--offset", "--page-size",
@@ -116,6 +119,49 @@ def verify_binding(binding: dict, runner: Path) -> tuple[Path, str | None]:
     return script, release_manifest_sha
 
 
+def validate_rollout(context: dict, project: str) -> None:
+    if not isinstance(context, dict) or set(context) != {"repositories"}:
+        raise ValueError("Rollout requires repositories.")
+    rows = context["repositories"]
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Select at least one supporting Repo.")
+    seen = {plain(project)}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"path", "rollout"}:
+            raise ValueError("Expected a supporting Repo path and rollout.")
+        peer = plain(row["path"])
+        if peer in seen:
+            raise ValueError("Each supporting Repo must be distinct from the entry and other peers.")
+        seen.add(peer)
+        plan = row["rollout"]
+        if (not isinstance(plan, dict) or set(plan) - {"current", "planned", "deploy_first", "rollback_first"}
+                or plan.get("deploy_first", "either") not in ("entry", "peer", "either")
+                or plan.get("rollback_first", "either") not in ("entry", "peer", "either", "none")):
+            raise ValueError("Invalid deployment or rollback order.")
+        for key in ("current", "planned"):
+            ref = plan.get(key, "HEAD")
+            if (not isinstance(ref, str) or not ref or ref.startswith("-") or re.search(r"[\s\x00-\x1f]", ref)
+                    or ref.startswith("refs/") and not ref.startswith(("refs/heads/", "refs/remotes/"))):
+                raise ValueError("Invalid rollout revision.")
+
+
+def advanced_arguments(request: dict, caps: dict) -> list[str]:
+    if request["schema"] == "ReviewLaunchRequest/v1":
+        return []
+    options = ADVANCED[request["tool"]]
+    require_features(caps, tuple(feature for key, feature in options.items() if key in request))
+    args = []
+    for key in ("compare_with", "previous_request_id"):
+        if key in request:
+            args.extend(["--" + key.replace("_", "-"), request[key]])
+    if "workspace_context" in request:
+        args.extend(["--workspace-context-json", json.dumps(request["workspace_context"], ensure_ascii=False,
+                                                            separators=(",", ":"))])
+    if request.get("no_fsmonitor"):
+        args.append("--no-fsmonitor")
+    return args
+
+
 def load_request(path: str, expected: str, runner: Path, *, timings: dict | None = None) -> tuple[dict, Path, str | None]:
     started = time.perf_counter()
     source = plain(path, file=True)
@@ -128,11 +174,14 @@ def load_request(path: str, expected: str, runner: Path, *, timings: dict | None
         raise ValueError("Expected a review launch JSON object.")
     allowed = {"schema", "tool", "request_id", "workspace", "project", "base", "head", "runtime_root",
                "workspace_file", "auth_scope", "binding", "draft_format", "refresh", "no_fetch"}
+    tool = value.get("tool")
+    if value.get("schema") not in ("ReviewLaunchRequest/v1", "ReviewLaunchRequest/v2") or not isinstance(tool, str) or tool not in TOOLS:
+        raise ValueError("Unsupported review launch request schema or tool.")
+    advanced = value["schema"] == "ReviewLaunchRequest/v2"
+    if advanced:
+        allowed.update(ADVANCED[tool])
     if set(value) - allowed:
         raise ValueError("Review launch request contains unsupported fields.")
-    tool = value.get("tool")
-    if value.get("schema") != "ReviewLaunchRequest/v1" or not isinstance(tool, str) or tool not in TOOLS:
-        raise ValueError("Unsupported review launch request schema or tool.")
     if not isinstance(value.get("request_id"), str) or not re.fullmatch(r"[a-f0-9]{32}", value["request_id"]):
         raise ValueError("Review launch request_id must be 32 lowercase hexadecimal characters.")
     for key in ("workspace", "project", "runtime_root"):
@@ -148,9 +197,15 @@ def load_request(path: str, expected: str, runner: Path, *, timings: dict | None
         plain(value["workspace_file"])
     if "auth_scope" in value and (not isinstance(value["auth_scope"], str) or not value["auth_scope"].strip()):
         raise ValueError("Review launch auth_scope must be non-empty text.")
-    for key in ("refresh", "no_fetch"):
+    for key in ("refresh", "no_fetch", "no_fsmonitor"):
         if key in value and not isinstance(value[key], bool):
             raise ValueError(f"Review launch {key} must be boolean.")
+    for key in ("compare_with", "previous_request_id"):
+        if key in value and (not isinstance(value[key], str) or not re.fullmatch(r"[a-f0-9]{32}", value[key])
+                             or value[key] == value["request_id"]):
+            raise ValueError("Comparison requires another published request ID.")
+    if "workspace_context" in value:
+        validate_rollout(value["workspace_context"], value["project"])
     if timings is not None:
         timings["request_seconds"] = time.perf_counter() - started
     started = time.perf_counter()
@@ -158,6 +213,8 @@ def load_request(path: str, expected: str, runner: Path, *, timings: dict | None
     if not isinstance(binding, dict) or binding.get("tool") != tool:
         raise ValueError("Review launch tool must match its installed binding.")
     script, release_manifest_sha = verify_binding(binding, runner)
+    if advanced and 2 not in binding["workflow_kit_runner"].get("review_launch_versions", []):
+        raise ValueError("The bound runner lacks review launch v2 support.")
     if timings is not None:
         timings["binding_seconds"] = time.perf_counter() - started
     return value, script, release_manifest_sha
@@ -292,6 +349,7 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
         raise ValueError("Installed Reviewer does not support compact drafts.")
     if not merge and caps.get("prepare_evidence") is not True:
         raise ValueError("Installed Release Reviewer lacks prepared capture support.")
+    advanced = advanced_arguments(request, caps)
     if extra and args.action == "status" and not merge:
         release_cursor(extra, caps)
     elif extra and args.action not in ("view", "schema"):
@@ -318,6 +376,7 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
     for key in ("refresh", "no_fetch"):
         if request.get(key):
             initial += ["--" + key.replace("_", "-")]
+    initial.extend(advanced)
     job = plain(Path(request["runtime_root"]) / "jobs" / (request["request_id"] + ".json"))
     # Existing sessions validate their saved input digest in native start. Live
     # preflight must not turn a recoverable fixed snapshot into a fresh capture.
@@ -396,6 +455,11 @@ def trusted_readonly(command: list[str], runner: Path, marker: dict) -> list[str
     if files.get(relative) != sha(script.read_bytes()):
         raise ValueError("Read-only helper differs from its installed manifest.")
     helper_args = command[index + 1:]
+    if script == install_root / ".agents" / "skills" / "codebase-wiki" / "scripts" / "doctor.py":
+        if helper_args != ["--root", str(install_root), "--format", "json"]:
+            raise ValueError("Wiki Doctor requires the exact installation root and JSON output.")
+        verify_managed_directory(script.parent.parent, install_root, files)
+        return command
     if script == install_root / ".agents" / "skills" / "model-routing" / "scripts" / "routing.py":
         directory = script.parent.parent
         verify_managed_directory(directory, install_root, files)

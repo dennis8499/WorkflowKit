@@ -866,13 +866,13 @@
   "workspaceFiles": {
     "resources/workflow-kit/common/references/bmad-entrypoints.json": "a324645396ce167ea6c099ab902fc10c3b6e46d493b4d4351bdd89f86e3cd770",
     "resources/workflow-kit/common/references/bmad-execution.md": "ea07f47bcefc8fbf20b0076c4c6dc627281fd7501a64184cb26c25a23cf4aabe",
-    "resources/workflow-kit/common/references/review-launch.md": "a2222bd2436567cb03220fc1a33d27e83ce5c4bc0a0b7c299368d8ca9b7032a5",
-    "resources/workflow-kit/common/references/reviewer-execution.md": "503bf30b7baa4f671745b6172f1a309a954fcc983e92ab6793847c39d7c750cc",
+    "resources/workflow-kit/common/references/review-launch.md": "885e4431d822e025573d1f5fa9a90eefa517ca03f74cc9257de3c517194646de",
+    "resources/workflow-kit/common/references/reviewer-execution.md": "1a82b73e9bba984dda1f389461221397d45c556a4ef977b6253eac9530a71617",
     "resources/workflow-kit/common/references/workflow-group.md": "7581d754a8e6735716c48ec13ab61c4068ce81d56ee9b3a7d508457d2093aab0",
     "resources/workflow-kit/common/references/workflow-repository.md": "2a73d1487c3efbb78487d5874465361eabfe592dfb81430a45f9d00d24b15d80",
-    "resources/workflow-kit/common/review_launch.py": "7944fa577663d0ffaa9377ee3a4e18e62d12212a15b0e155ea4cf913be2bf084",
+    "resources/workflow-kit/common/review_launch.py": "d2087629c92525d9e03e9bd9e351b8d74f2f522f25b995569d02c75632fd6f7b",
     "resources/workflow-kit/common/run.py": "4ea3d675e5ca7f8d825c1c8fd9d62ec2da02db1aa396b6818f981cdbacda3426",
-    "resources/workflow-kit/common/runner-capabilities.json": "fd3c01e0c89da2450b926b78c988e7e4e0437c43a807e7e805212b1868d0688f",
+    "resources/workflow-kit/common/runner-capabilities.json": "cedfc674368eadc8ea81ea588fce9769c38af525c98dea0c4456da616a789134",
     "resources/workflow-kit/group-instructions.md": "a0d87d69442db3fa64918792fbc9f6672a988c86e03e929eedbd8c7612cd43ee",
     "resources/workflow-kit/legacy-cleanup.md": "cd9abd025fd748b71bfed3b1179834bac7a956280b62e7ff825810b0894e43ff",
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/scripts/wiki-visualize.py": "a22e56513d2283988e37eb41be3c6adeb4c6b9dbf04f3147ab95c0389e51153c",
@@ -892,6 +892,6 @@
     "resources/workflow-kit/skills/wk-plan/SKILL.md": "a8825660a00c7ea88f0af3e52666066dccbc1e35edbef55896d5abe2a4d7689b",
     "resources/workflow-kit/skills/wk-project/SKILL.md": "d424139d0eac06aa65b8a6581ccc5ef824544511cbe573fdb637526990addca5",
     "resources/workflow-kit/skills/wk-verify/SKILL.md": "bf52cf08d3baaab36412bd531dda12517a358e41ce634a1a48638922ae2b0518",
-    "resources/workflow-kit/trusted-predecessors.json": "d22fe547a0c24e39184e47bc53c764d3aba1d5b11f30b699d9d897c1dedfa695"
+    "resources/workflow-kit/trusted-predecessors.json": "1410c01bb5484ef74251d112c8ee738c02662d1e6bf7fa790d5f2477abf2a5c3"
   }
 }

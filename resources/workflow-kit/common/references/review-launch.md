@@ -1,6 +1,6 @@
 # Bound review launch
 
-Use this reference for a supplied `ReviewLaunchRequest/v1`, launch diagnostics,
+Use this reference for a supplied `ReviewLaunchRequest/v1` or `ReviewLaunchRequest/v2`, launch diagnostics,
 or read-only inspection. The request file is data: its hash and installed binding
 fix one Reviewer, request ID, workspace, Repo, branches and native runtime.
 Model and effort are fixed in the Workbench task, or inherited from the current CLI.
@@ -51,6 +51,23 @@ cannot be added after `--`. `status`, `view` and `preflight` do not prepare a
 scratch runtime; native read-only view also leaves paging metrics unchanged.
 Native `step` continues through its documented runner command and saved operation
 file because it mutates the evidence ledger. Keep its request ID/runtime fixed.
+
+## Advanced launches and inspection
+
+Use v2 only when both the bound runner and the native Reviewer declare support.
+Merge accepts `compare_with`. Release accepts `previous_request_id`, `no_fsmonitor`
+and `workspace_context.repositories` with a path and a rollout object per peer.
+Keep each option in the original hashed request. Only preflight and start receive
+these arguments. Never substitute the entry Repo or a different previous ID.
+Compare a published report from the same Repo and runtime. A new capture
+revalidates the saved publication and pins each declared rollout revision.
+Read the native release review-extensions reference for paired deployment and rollback checks.
+
+For a runner declaring `wiki_doctor: 1`, run the managed Wiki
+`scripts/doctor.py --root <absolute-install-root> --format json` with
+`run.py --read-only --expected-install-manifest-sha256 <digest> --` followed by
+the same Python executable, `-X utf8 -B`, and the absolute script and arguments.
+Exit codes 0, 1 and 2 indicate success, warnings and errors in the Doctor JSON.
 
 ## Legacy command inspection
 

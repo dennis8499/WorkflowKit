@@ -23,6 +23,7 @@ For Release, review deployment candidates and rollout order. Replay a pending
 update from its original file. Resolve unread evidence before declaring the
 review complete. Follow [review launch](review-launch.md) for paged results.
 
+For a bound v2 comparison, use the supplied request without adding any flags.
 When starting an unbound comparison through the native CLI, use
 `--compare-with` for Merge or `--previous-request-id` for Release with a
 verified report from the same repository and runtime. Keep a supplied launch
