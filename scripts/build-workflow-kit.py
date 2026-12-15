@@ -30,30 +30,24 @@ KIT_SKILLS = ("output-style", "wk-goal", "wk-plan", "wk-build", "wk-verify", "wk
 PINNED_SOURCES = ({'id': 'codebase-wiki',
   'repository': 'code-base-llm-wiki',
   'asset': 'codebase-llm-wiki-codex.zip',
-  'filename': 'codebase-llm-wiki-codex-0.8.6.zip',
-  'version': '0.8.6',
-  'sha256': '82f9c0a791d14e1d2f9e5178b31555a94ad4f08e602e626b2f3df645642bafff',
-  'root': 'codebase-llm-wiki-codex-0.8.6'},
+  'filename': 'codebase-llm-wiki-codex-0.9.0.zip',
+  'version': '0.9.0',
+  'sha256': '328f512de41ee61ff361bfeabd5aeb4e90379d3ba93365584738585250f4886c',
+  'root': 'codebase-llm-wiki-codex-0.9.0'},
  {'id': 'merge-reviewer',
   'repository': 'MergeReviewer',
-  'asset': 'merge-reviewer-0.27.4.zip',
-  'filename': 'merge-reviewer-0.27.4.zip',
-  'version': '0.27.4',
-  'sha256': '777785a75117994cb5c3b2a245e21a1a64cc828baeb5de5a3ef43c6666086725'},
+  'asset': 'merge-reviewer-0.28.0.zip',
+  'filename': 'merge-reviewer-0.28.0.zip',
+  'version': '0.28.0',
+  'sha256': '614cb576d3a07366c65167022b76e55627217502196c616f3107333c6ac5a62c'},
  {'id': 'release-reviewer',
   'repository': 'ReleaseReviewer',
-  'asset': 'release-reviewer-0.13.1.zip',
-  'filename': 'release-reviewer-0.13.1.zip',
-  'version': '0.13.1',
-  'sha256': 'e035d3be92f3ce8d680326552d2de9ae593a3cb0b4b97d320939d38deaac28a2',
+  'asset': 'release-reviewer-0.14.0.zip',
+  'filename': 'release-reviewer-0.14.0.zip',
+  'version': '0.14.0',
+  'sha256': '2fe2a4b823341c2ae0ab57283cd0dcd2fa0d190705aaebd21366b259878ab5e8',
   'minimum_version': '0.12.0',
-  'payload_sha256': 'a894faf27a0aad4310da041e0a07cd77f44972c2be0415efffe2216c3c685060'},
- {'id': 'commit-reviewer',
-  'repository': 'CommitReviewer',
-  'asset': 'commit-reviewer-0.2.0.zip',
-  'filename': 'commit-reviewer-0.2.0.zip',
-  'version': '0.2.0',
-  'sha256': '50a02d11156cb3bbee86e06d5351787b5aa0685b231905cb10a6d2084c7a85a7'},
+  'payload_sha256': '186d053bbf3a960da44156fcc5983d471c043b23b33ecbfe50094ff68805f7cf'},
  {'id': 'bmad-method',
   'repository': 'bmad-code-org/BMAD-METHOD',
   'asset': 'bmad-method-7.2.0-codex.zip',
@@ -106,10 +100,9 @@ def source_summary(upstream: dict[str, dict[str, str]]) -> list[str]:
     compatibility = f"ReleaseReviewer minimum version {upstream['release-reviewer']['minimumVersion']} with payload SHA-256 {upstream['release-reviewer']['payloadSha256']}."
     return [
         compatibility,
-        f"Native Codebase LLM Wiki {upstream['codebase-wiki']['version']} adds evidence-bound Archify visualizations. Node.js 18+ and a local browser are required to publish diagrams; installation remains offline. The Group overlay applies shared-Wiki and Repo/path evidence rules.",
-        f"Native MergeReviewer {upstream['merge-reviewer']['version']} accepts one Repo and explicit base/head branches. Its own start/step/check/finish/status/cancel facade keeps MergeReviewSession/v1 jobs. The Skill agent applies Code Review defect criteria to the diff and evidence-linked consumers after start freezes base/head and all peer Repos' current local HEADs. It writes one Traditional Chinese report beginning with the conclusion and following the native five-section layout under the selected Repo's review-reports/ with 8-character commit IDs in the filename and full evidence validation.",
-        f"Native ReleaseReviewer {upstream['release-reviewer']['version']} accepts one Repo and explicit base/head branches. Its own start/step/check/finish/status/cancel facade keeps ReleaseReviewSession/v1 jobs in an independent runtime. The Skill agent reviews diff-linked blockers and deployment dependencies using base/head and all peer Repos' current local HEADs frozen by start. It writes one Traditional Chinese report beginning with the conclusion and following the native five-section layout with an editable manual checklist under the selected Repo's review-reports/.",
-        f"Native CommitReviewer {upstream['commit-reviewer']['version']} prepares staged Commit messages and checks MR readiness with its native inspect/verify/report CLI. It preserves fixed SHA evidence and manual confirmations, saves Traditional Chinese reports under the selected Repo review-reports/, and uses the current Codex model settings.",
+        f"Native Codebase LLM Wiki {upstream['codebase-wiki']['version']} includes the v9 installer, read-only Doctor and offline Archify diagrams. Publishing diagrams requires Node.js 18+ and a local browser. The Group profile shares one Wiki with Repo/path citations.",
+        f"Native MergeReviewer {upstream['merge-reviewer']['version']} verifies changed lines against fixed evidence, tracks cross-Repo effects and compares published reviews. Preserve the original helper for an open request.",
+        f"Native ReleaseReviewer {upstream['release-reviewer']['version']} reviews deployment candidates, rollout order and previous findings. Its report and editable checklist remain in the reviewed Repo's review-reports/.",
         f"Official BMAD Method {upstream['bmad-method']['version']} includes the pinned Codex Core Tools and Method skills, module records, shared runtime and offline Python wheels. The BMAD component supports bundled and external installations.",
     ]
 
@@ -513,9 +506,8 @@ def build(*, sync_installer: bool = False, source_repos: list[str] | None = None
     manifest["payloadSha256"] = digest(json.dumps(
         manifest["files"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8"))
-    capabilities = sorted(["ba-verification", "functional-exploration", "ingest", "query", "lint", "audit", "adr", "synthesis",
-                           "business-analysis", "system-analysis", "system-design", "notebooklm-export", "archaeology",
-                           "merge-repo", "release-review", "commit-draft", "mr-precheck", "commit-identity-freshness-v2", "bmad-workflow", "bmad-entrypoints", "visualize"])
+    capabilities = sorted(["functional-exploration", "ingest", "query", "lint", "audit", "adr", "synthesis",
+                           "archaeology", "merge-repo", "release-review", "bmad-workflow", "bmad-entrypoints", "visualize"])
     native_hashes = {name: digest(data) for name, data in sorted(native_payload.items())}
     manifest["capabilities"] = capabilities
     manifest["wikiInstalledVersionSha256"] = digest(files["framework/VERSION"])
@@ -618,7 +610,7 @@ def build(*, sync_installer: bool = False, source_repos: list[str] | None = None
         atomic_write(DIST / installer_name, installer_bytes)
         release = {
             'schema': 'workflowkit-release/v1', 'package': PACKAGE_ID,
-            'version': KIT_VERSION, 'workspaceContract': 2, 'installerApi': 2, 'statusApi': 1,
+            'version': KIT_VERSION, 'workspaceContract': 2, 'installerApi': 1, 'statusApi': 1,
             'minimumExtensionVersion': '0.49.0',
             'profiles': ['group', 'repository'], 'skills': skill_names,
             'assets': {

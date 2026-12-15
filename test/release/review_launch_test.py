@@ -172,6 +172,31 @@ class ReviewLaunchTests(unittest.TestCase):
             self.assertNotIn("--read-only", json.loads(run.stdout)["args"])
         self.assertEqual(before, self.files())
 
+    def test_release_status_continuations_keep_identity_and_are_readonly(self):
+        cursor = "b" * 64 + ".184"
+        self.assertNotEqual(0, self.invoke("status", "--", "--outcome-cursor", cursor).returncode)
+        self.use_release()
+        self.write_release_manifest()
+        self.bind_release()
+        self.assertNotEqual(0, self.invoke("status", "--", "--outcome-cursor", cursor).returncode)
+        self.write_release_manifest(features={"launch_preflight": True, "read_only_inspection": True,
+                                             "published_outcome_paging": True, "published_network_log_paging": True})
+        self.bind_release()
+        before = self.files()
+        identity = ["--request-id", self.request["request_id"], "--runtime-root", str(self.runtime)]
+        for flag in ("--outcome-cursor", "--network-log-cursor"):
+            for result in (self.invoke("status", "--", flag, cursor),
+                           self.raw("status", "--summary", *identity, flag, cursor)):
+                self.assertEqual(0, result.returncode, result.stderr)
+                args = json.loads(result.stdout)["args"]
+                self.assertEqual([flag, cursor], args[-2:])
+                self.assertEqual(self.request["request_id"], args[args.index("--request-id") + 1])
+        for extra in (["--outcome-cursor", "invalid"], ["--outcome-cursor", cursor, "--request-id", "c" * 32],
+                      ["--outcome-cursor", cursor, "--network-log-cursor", cursor]):
+            self.assertNotEqual(0, self.invoke("status", "--", *extra).returncode)
+            self.assertNotEqual(0, self.raw("status", "--summary", *identity, *extra).returncode)
+        self.assertEqual(before, self.files())
+
     def test_release_manifest_skips_capability_subprocess_for_bound_inspection(self):
         self.use_release()
         self.write_release_manifest()

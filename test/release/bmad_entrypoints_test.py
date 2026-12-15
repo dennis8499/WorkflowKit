@@ -44,7 +44,7 @@ class BmadEntrypointsTests(unittest.TestCase):
                     self.assertIn(f'gitlab-workspace-kit/references/workflow-{profile}.md', entry)
                     self.assertIn(f'{kit}/references/workflow-{profile}.md', archive.namelist())
                     policy = archive.read(f'{kit}/profile.md').decode('utf-8')
-                    self.assertRegex(policy, r'MR readiness[^\n]*\$commit-reviewer')
+                    self.assertNotIn('commit-reviewer', policy)
                     self.assertRegex(policy, r'base/head[^\n]*\$merge-reviewer')
                     self.assertRegex(policy, r'Deployment blockers[^\n]*\$release-reviewer')
                     self.assertIn('Load `output-style` only when the user explicitly requests or selects', policy)

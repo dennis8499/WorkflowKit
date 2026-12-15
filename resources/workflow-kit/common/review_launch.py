@@ -18,6 +18,8 @@ SHA = re.compile(r"[a-f0-9]{64}")
 ACTIONS = ("start", "status", "view", "check", "finish", "cancel", "preflight", "schema")
 TOOLS = {"merge-reviewer": "compact", "release-reviewer": "v3"}
 RELEASE_CAPABILITY_MANIFEST = "release-capabilities.json"
+RELEASE_CURSORS = {"--outcome-cursor": "published_outcome_paging",
+                   "--network-log-cursor": "published_network_log_paging"}
 VIEW_OPTIONS = {"--artifact", "--artifact-scope", "--pointer", "--offset", "--page-size",
                 "--string-offset", "--requests-file"}
 SKIP = {"__pycache__", ".pytest_cache", ".git"}
@@ -256,6 +258,15 @@ def schema_arguments(arguments: list[str]) -> list[str]:
     return arguments
 
 
+def release_cursor(arguments: list[str], caps: dict) -> list[str]:
+    """Only the native helper can validate the cursor against its saved receipt."""
+    if (len(arguments) != 2 or arguments[0] not in RELEASE_CURSORS
+            or not re.fullmatch(r"[0-9a-f]{64}\.[0-9]{1,16}", arguments[1])):
+        raise ValueError("Release status accepts one publication cursor.")
+    require_features(caps, (RELEASE_CURSORS[arguments[0]],))
+    return arguments
+
+
 def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) -> int:
     started = time.perf_counter()
     timings = {}
@@ -281,7 +292,9 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
         raise ValueError("Installed Reviewer does not support compact drafts.")
     if not merge and caps.get("prepare_evidence") is not True:
         raise ValueError("Installed Release Reviewer lacks prepared capture support.")
-    if extra and args.action not in ("view", "schema"):
+    if extra and args.action == "status" and not merge:
+        release_cursor(extra, caps)
+    elif extra and args.action not in ("view", "schema"):
         raise ValueError("Only view or schema accepts documented inspection arguments; review identity is fixed.")
     if args.action == "schema":
         require_features(caps, ("operation_schema",))
@@ -325,7 +338,7 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
     if args.action == "start" and not merge:
         arguments += ["--prepare-evidence"]
     elif args.action == "status":
-        arguments += ["--summary"]
+        arguments += ["--summary", *extra]
     elif args.action == "view":
         options = view_arguments(extra)
         if not merge and "--artifact-scope" in options[::2]:
@@ -408,6 +421,15 @@ def trusted_readonly(command: list[str], runner: Path, marker: dict) -> list[str
                 allowed = {"--workspace", "--runtime-root", "--expected-payload-sha256"}
             elif action == "status" and options.count("--summary") == 1:
                 allowed = {"--workspace", "--runtime-root", "--request-id", "--summary"}
+                if any(option in RELEASE_CURSORS for option in options):
+                    checked_inspection_options(command, options, allowed | RELEASE_CURSORS.keys())
+                    cursors = [options[i:i + 2] for i, key in enumerate(options) if key in RELEASE_CURSORS]
+                    manifest = (directory / RELEASE_CAPABILITY_MANIFEST).relative_to(install_root).as_posix()
+                    caps = installed_release_capabilities(script, files.get(manifest))
+                    if caps is None or len(cursors) != 1:
+                        raise ValueError("Release status requires one authenticated cursor feature.")
+                    release_cursor(cursors[0], caps)
+                    return command
             elif action == "view":
                 allowed = VIEW_OPTIONS - {"--artifact-scope"} | {"--workspace", "--runtime-root", "--request-id"}
             else:

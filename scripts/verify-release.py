@@ -14,7 +14,7 @@ def verify(root=ROOT):
     dist = root / 'dist'
     release = json.loads((dist / 'release.json').read_text(encoding='utf-8'))
     if (release['schema'], release['version'], release['workspaceContract'], release['installerApi'],
-            release['statusApi']) != ('workflowkit-release/v1', version, 2, 2, 1):
+            release['statusApi']) != ('workflowkit-release/v1', version, 2, 1, 1):
         raise ValueError('Invalid release identity or compatibility contract')
     expected = {'release.json'}
     for asset in release['assets'].values():

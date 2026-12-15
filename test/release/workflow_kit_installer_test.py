@@ -28,6 +28,18 @@ SKILLS = tuple(json.loads((ROOT / "resources/offline-tools/manifest.json").read_
 MARKER = ".gitlab-workspace/tool-manifests/workflow-kit.json"
 
 
+def assert_retired_tools_absent(test, target, status):
+    retired = {"commit-draft", "mr-precheck", "commit-identity-freshness-v2", "ba-verification",
+               "business-analysis", "system-analysis", "system-design", "notebooklm-export"}
+    test.assertEqual(set(), retired.intersection(status["capabilities"]))
+    test.assertNotIn("commit-reviewer", status["upstreamVersions"])
+    test.assertNotIn("commit-reviewer", json.loads((target / MARKER).read_bytes())["skills"])
+    for path in (".agents/skills/commit-reviewer", ".agents/gitlab-workspace-kit/scripts/ba-verification.py",
+                 ".agents/skills/codebase-wiki/scripts/verify-ba.py",
+                 ".agents/skills/codebase-wiki/scripts/export-notebooklm.py"):
+        test.assertFalse((target / path).exists(), path)
+
+
 @contextmanager
 def visualization_fixture(prefix: str):
     parent = Path(tempfile.gettempdir()).resolve(strict=True)
@@ -367,7 +379,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         for profile_name in ("group", "repository"):
             self.assertIn("visualize", manifest["profiles"][profile_name]["capabilities"])
         labels = {'codebase-wiki': 'Codebase LLM Wiki',
-                  'merge-reviewer': 'MergeReviewer', 'release-reviewer': 'ReleaseReviewer', 'commit-reviewer': 'CommitReviewer',
+                  'merge-reviewer': 'MergeReviewer', 'release-reviewer': 'ReleaseReviewer',
                   'bmad-method': 'BMAD Method'}
         self.assertEqual(len(labels) + 1, len(manifest['sourceSummary']))
         compatibility = manifest["upstream"]["release-reviewer"]
@@ -414,7 +426,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                     wiki_capabilities = json.loads(
                         (target / ".agents/skills/codebase-wiki/capabilities.json").read_text(encoding="utf-8")
                     )
-                    self.assertEqual(8, wiki_capabilities["contract_version"])
+                    self.assertEqual(9, wiki_capabilities["contract_version"])
                     tgrep_manifest = json.loads(
                         (target / ".agents/skills/codebase-wiki/bin/tgrep-manifest.json").read_text(encoding="utf-8")
                     )
@@ -586,6 +598,22 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                         for name, content in original.items():
                             self.assertEqual(content, installed[name], name)
 
+    def assert_installed_wiki_doctor(self, target: Path) -> None:
+        before = self.snapshot(target)
+        doctor = target / ".agents/skills/codebase-wiki/scripts/doctor.py"
+        result = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", str(doctor), "--root", str(target), "--format", "json"],
+            cwd=target, capture_output=True, text=True, encoding="utf-8", timeout=90,
+        )
+        self.assertEqual(0, result.returncode, result.stderr or result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual("target", report["installation"])
+        checks = {item["check"]: item for item in report["checks"]}
+        self.assertEqual("pass", checks["installation"]["status"])
+        self.assertEqual(CURRENT_SOURCES["codebase-wiki"]["version"], checks["installation"]["detail"])
+        self.assertEqual("pass", checks["codex"]["status"])
+        self.assertEqual(before, self.snapshot(target))
+
     def test_bundled_and_external_profiles_install_with_current_native_versions(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kit-profile-matrix-") as temporary:
             base = Path(temporary)
@@ -636,6 +664,16 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                             self.assertEqual(version, status["upstreamVersions"][skill])
                         reviewer = json.loads((target / '.agents/skills/merge-reviewer/capabilities.json').read_text(encoding='utf-8'))
                         runner = json.loads((target / '.agents/gitlab-workspace-kit/runner-capabilities.json').read_text(encoding='utf-8'))
+                        release = json.loads((target / '.agents/skills/release-reviewer/release-capabilities.json').read_bytes())
+                        assert_retired_tools_absent(self, target, status)
+                        if bmad_mode == "bundled":
+                            self.assert_installed_wiki_doctor(target)
+                        self.assertNotIn('ba_verification', runner)
+                        for feature in ('verified_coverage_v5', 'compare_with', 'behavior_checks', 'structured_lockfiles'):
+                            self.assertIs(reviewer['features'][feature], True)
+                        for feature in ('rollout_review', 'review_history', 'release_candidates', 'evidence_completion_guard',
+                                        'published_outcome_paging', 'published_network_log_paging'):
+                            self.assertIs(release['features'][feature], True)
                         self.assertIs(reviewer['features']['no_fetch'], True)
                         self.assertIs(runner['review_launch_no_fetch'], True)
                         self.assertEqual("bmad-workflow" in status["capabilities"], bmad_mode == "bundled")

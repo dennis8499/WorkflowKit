@@ -719,6 +719,20 @@ class ResumeTests(GitFixture):
         self.assertFalse((runner.tree('code-base-llm-wiki') / 'docs/releases').exists())
         self.assertTrue((journal.directory / 'notes/code-base-llm-wiki.json').is_file())
 
+    def test_wiki_preparation_requires_the_analyzed_candidate_snapshot(self):
+        plan, api = self.plan(changed=('code-base-llm-wiki',))
+        journal = release.Journal(self.root / 'evidence', plan=plan)
+        runner = release.Runner(journal, api)
+        runner.checkout('code-base-llm-wiki')
+        log = journal.directory / 'preparation.log'
+        report = {'wiki_ready': True, 'baseline': self.heads['code-base-llm-wiki'], 'version': '1.0.1'}
+        log.write_text('[]\n' + json.dumps(report), encoding='utf-8')
+        runner.command = lambda *args: {'log': str(log)}
+        with self.assertRaisesRegex(release.ReleaseError, 'candidate snapshot'):
+            runner.prepare('code-base-llm-wiki')
+        self.assertNotIn('code-base-llm-wiki', journal.state['repositories'])
+        self.assertFalse((journal.directory / 'notes/code-base-llm-wiki.json').exists())
+
     def versioned_wiki(self, ready=True):
         root = self.workspace / 'code-base-llm-wiki'
         (root / 'VERSION').write_text('1.0.1\n', encoding='utf-8')
@@ -765,6 +779,7 @@ class ResumeTests(GitFixture):
         root = runner.tree('WorkflowKit')
         snapshot = {'sources': {release.SPECS[name]['tool']: {
             'sourceKind': 'local-snapshot' if name == repository else 'official-release',
+            'commit': self.heads[name],
             'version': snapshot_version if name == repository else '1.0.0'}
             for name in release.WORKSPACE_UPSTREAMS}, 'workspaceFiles': {}}
         release.atomic_write(root / 'resources/offline-tools/source-snapshots.json', release.encoded(snapshot))
@@ -789,6 +804,13 @@ class ResumeTests(GitFixture):
         runner.downloads = downloads
         runner.command = lambda *args: {'exitCode': 0}
         return runner, data, calls
+
+    def test_kit_notes_include_every_pinned_release_even_if_published_earlier(self):
+        runner, _, _ = self.published_upstream_promotion()
+        with patch.object(release, 'freeze_predecessor'):
+            runner.prepare('WorkflowKit')
+        notes = json.loads((runner.tree('WorkflowKit') / 'docs/releases/v1.0.1.json').read_bytes())
+        self.assertEqual({name: self.heads[name] for name in release.WORKSPACE_UPSTREAMS}, notes['dependencies'])
 
     def test_new_plan_promotes_already_published_upstream_using_verified_formal_bytes(self):
         runner, data, calls = self.published_upstream_promotion()

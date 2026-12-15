@@ -46,7 +46,8 @@ jobs:
     if: ${{ always() && (needs.select.result == 'skipped' || (needs.select.result == 'success' && needs.select.outputs.reuse_run_id == '')) }}
     name: Validate [${{ matrix.cell }}]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    # Full Windows upgrade and rollback matrix, including the last 1.x release.
+    timeout-minutes: 105
     strategy:
       fail-fast: false
       matrix:

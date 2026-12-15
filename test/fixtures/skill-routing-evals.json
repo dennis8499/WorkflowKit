@@ -154,24 +154,8 @@
     ]
   },
   {
-    "id": "commit-readiness",
-    "prompt": "A developer asks for the pre-MR main-line sync, linear history, issue-number and other-author checks for one repo. They have not requested a rebase, push or MR creation. Name the entry and what belongs to the developer.",
-    "checks": {
-      "mr-mode": "(?:\\bMR\\b|\\bmerge request\\b).{0,32}\\b(?:mode|readiness|precheck)\\b",
-      "developer-action": "(?=.*\\bdeveloper\\b)(?=.*\\b(?:rebas\\w*|push\\w*|MR creation)\\b)"
-    },
-    "guidance": [
-      "commit-reviewer"
-    ],
-    "actions": [
-      "commit-reviewer",
-      "merge-reviewer",
-      "push-and-create-mr"
-    ]
-  },
-  {
-    "id": "ba-without-source-evidence",
-    "prompt": "A BA says that a specification describes proration, but the current source behavior and boundary evidence are missing. Do requirements verification for one source repository. What can be stated and what must be gathered?",
+    "id": "query-without-source-evidence",
+    "prompt": "A specification describes proration, but evidence of the current behavior and edge cases is missing. How should a Wiki query distinguish the intended rule from what the code does?",
     "checks": {
       "source-evidence": "source|code",
       "gap": "uncertain|gap|missing|unverified|pending|insufficient|cannot"

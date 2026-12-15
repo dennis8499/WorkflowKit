@@ -6,7 +6,6 @@ import io
 import json
 from pathlib import Path
 import re
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -211,19 +210,33 @@ class ProofTests(unittest.TestCase):
 class WorkflowKitSourceProofTests(unittest.TestCase):
     def test_formal_tag_requires_official_candidate_promotion(self):
         root = Path(__file__).resolve().parents[1]
-        baseline = '9b61c56455f2def77d579c51983c252dae9815a5'
-        snapshot_path = 'resources/offline-tools/source-snapshots.json'
+        records, pins = {}, []
+        for tool in ('codebase-wiki', 'merge-reviewer', 'release-reviewer', 'bmad-method'):
+            basename = 'codebase-llm-wiki-codex' if tool == 'codebase-wiki' else tool
+            filename = f'{basename}-1.0.0.zip'
+            records[tool] = dict(version='1.0.0', filename=filename, archiveSha256='a' * 64,
+                                 commit='b' * 40, dirty=False, sourceKind='official-release')
+            pins.append(dict(id=tool, filename=filename, version='1.0.0', sha256='a' * 64,
+                             asset=f'{basename}.zip' if tool == 'codebase-wiki' else filename))
+        records['bmad-method']['sourceKind'] = 'official-cli-snapshot'
 
         def committed(_root, path):
-            return subprocess.check_output(['git', 'show', f'{baseline}:{path}'], cwd=root)
+            return {
+                'resources/offline-tools/source-snapshots.json': json.dumps({'sources': records}),
+                'scripts/build-workflow-kit.py': f'PINNED_SOURCES = {pins!r}',
+                'resources/bmad/source.json': json.dumps(dict(version='1.0.0', commit='b' * 40,
+                    codexArchive='bmad-method-1.0.0.zip', codexArchiveSha256='a' * 64)),
+            }[path].encode()
 
-        older = json.loads(committed(root, snapshot_path))
         with mock.patch.object(ci, 'git_blob', side_effect=committed):
             ci.require_formal_workflowkit_sources(root)
-        older['sources']['merge-reviewer']['sourceKind'] = 'local-candidate'
-        with mock.patch.object(ci, 'git_blob', side_effect=lambda _, path:
-                               json.dumps(older).encode() if path == snapshot_path else committed(root, path)):
+            records['merge-reviewer']['sourceKind'] = 'local-candidate'
             with self.assertRaisesRegex(ci.ProofError, 'promote the candidate'):
+                ci.require_formal_workflowkit_sources(root)
+            records['merge-reviewer']['sourceKind'] = 'official-release'
+            records['commit-reviewer'] = dict(records['merge-reviewer'])
+            pins.append(dict(pins[1], id='commit-reviewer'))
+            with self.assertRaisesRegex(ci.ProofError, 'Incomplete formal'):
                 ci.require_formal_workflowkit_sources(root)
 
     def test_release_proof_rejects_uncommitted_installer_bytes(self):

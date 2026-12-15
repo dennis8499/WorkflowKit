@@ -4,6 +4,5 @@
   "review_launch_no_fetch": true,
   "read_only_inspection": true,
   "read_only_manifest_sha256": true,
-  "ba_verification": 1,
   "review_launch_tools": ["merge-reviewer", "release-reviewer"]
 }

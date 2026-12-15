@@ -449,7 +449,7 @@ def _frontmatter(plan: dict[str, Any], root: Path) -> str:
     lines = [
         "---", f"title: {_yaml_quote(title)}", "type: synthesis",
         f"summary: {_yaml_quote('Evidence-linked Archify visualization: ' + title)}",
-        "notebooklm_group: visualizations", "notebooklm_role: exclude", "sources:",
+        "sources:",
     ]
     if sources:
         lines.extend(f"  - {_yaml_quote(value)}" for value in sources)

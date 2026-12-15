@@ -3,7 +3,7 @@ name: codebase-wiki
 description: >
   Query or maintain a shared Group Wiki. Route install, ingest, lint, diagrams,
   ADRs, synthesis, functional inventory, static audit, Git archaeology,
-  requirements verification, BA/SA/SD and NotebookLM export.
+  and business process, rule and requirement pages.
 ---
 
 # Codebase LLM Wiki for a Group

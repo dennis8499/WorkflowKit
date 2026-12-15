@@ -39,18 +39,6 @@ class SkillEvaluationTests(unittest.TestCase):
                  'aggregated_output': 'True\nTrue\n'}
         self.assertEqual((False, set()), evaluator.verified_reads([paths], {'build-auto-gate'}))
 
-    def test_commit_readiness_grades_the_entry_and_the_mr_evidence_independently(self):
-        case = CASES['commit-readiness']
-        row = {'decision': 'commit-reviewer',
-               'evidence': 'Use CommitReviewer in MR mode for one repo. The developer owns rebase and push.'}
-        guidance = {'commit-reviewer'}
-        self.assertTrue(all(evaluator.grade(case, row, 'candidate', guidance).values()))
-
-        wrong_mode = {**row, 'evidence': 'Use CommitReviewer in commit mode. The developer owns push.'}
-        self.assertFalse(evaluator.grade(case, wrong_mode, 'candidate', guidance)['mr-mode'])
-        vague_ownership = {**row, 'evidence': 'Use CommitReviewer in MR mode. A developer can read the report.'}
-        self.assertFalse(evaluator.grade(case, vague_ownership, 'candidate', guidance)['developer-action'])
-
     def test_evidence_checks_deliverables_without_repeating_the_workflow_id(self):
         for case_id, key, evidence, wrong_evidence in (
             ('plan-existing-material', 'spec-artifact', 'Deliver SPEC.md from the agreed material.',

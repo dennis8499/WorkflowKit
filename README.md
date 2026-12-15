@@ -1,17 +1,17 @@
 # WorkflowKit
 
-WorkflowKit 1.15.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.8.6、MergeReviewer 0.27.4、ReleaseReviewer 0.13.1、CommitReviewer 0.2.0、Output Style 與 BMAD 7.2.0。
+WorkflowKit 2.0.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.0、MergeReviewer 0.28.0、ReleaseReviewer 0.14.0、Output Style 與 BMAD 7.2.0。
 
 隨附工具的上游提交與附件 SHA-256 記錄在 [來源快照](resources/offline-tools/source-snapshots.json)。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
 
 ## 安裝
 
-需要 Python 3.11+。解壓 `gitlab-workspace-kit-1.15.0.zip`，在 `workflow-kit/` 執行下列命令。從 BMAD 6 切換時，請在清除舊安裝後重建，或選擇新的目錄。
+需要 Python 3.11+。解壓 `gitlab-workspace-kit-2.0.0.zip`，在 `workflow-kit/` 執行下列命令。從 BMAD 6 切換時，請在清除舊安裝後重建，或選擇新的目錄。
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 1.15.0
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 2.0.0
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 
@@ -22,14 +22,15 @@ python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 | 要做的事 | 入口 |
 |---|---|
 | 選擇 BMAD 階段，或直接規劃、實作、驗證、查看進度 | `$wk-goal`、`$wk-plan`、`$wk-build`、`$wk-verify`、`$wk-project` |
-| 問 Wiki、查原始碼、驗證需求或繪圖 | `$codebase-wiki` |
-| 準備已暫存變更的 Commit 草稿，或檢查發 MR 前置條件 | `$commit-reviewer` |
+| 問 Wiki、查原始碼、維護流程與需求或繪圖 | `$codebase-wiki` |
 | 檢查分支差異中的缺陷或部署風險 | `$merge-reviewer`、`$release-reviewer` |
 | 調整本次回覆或產物的呈現方式 | `$output-style` |
 
 工作台提供 **開始明確變更**、**繼續既有工作**、**查看進度與下一步**。BMAD 預設將工作項目與計畫保存在 `_bmad-output/`。使用 `$bmad` 選擇 initiative，或用 `$bmad-agent-po` 查看 ticket board。`built` 表示待審查，`done` 表示已驗收。Build Auto 需明確選用、同步子代理及本機提交探測通過。GitLab 綁定交付由工作台確認實際成果。Reviewer 在 `review-reports/` 留下原生報告，恢復時沿用原 request、固定 SHA 和已存草稿。
 
-工作台的 **BA 邏輯驗證** 使用 installer API 2，在 Windows x64 為 Python 3.11 或 3.14 建立專用環境。離線 wheel 放在 `.gitlab-workspace/runtime/ba-verification/wheelhouse/`，供安裝與修復使用。
+## 從 1.x 升級
+
+2.0 移除 CommitReviewer、BA／SA／SD 文件產生、BA 邏輯驗證及 NotebookLM 匯出。使用原本的安裝目錄和 profile 執行安裝。安裝器會移除可核對的退役檔案，保留既有報告、Wiki、設定及執行紀錄。若受管檔案有本機修改，或退役技能目錄內有自建檔案，升級會停止。請先備份並處理衝突，再重新執行。詳見[升級與回滾說明](docs/releases/v2.0.0.md)。
 
 ## 維護
 
@@ -42,4 +43,4 @@ python -X utf8 -B scripts/test.py
 
 來源檢查預設只讀固定附件，`--archives-only` 可明確指定同一模式。比較本機來源時使用 `--source-repo TOOL=PATH`，可重複提供。凍結候選時同時指定 `--freeze --candidate-source TOOL=SHA --source-repo TOOL=PATH`。跨 Repo 測試以 `WORKFLOWKIT_WORKBENCH_ROOT` 指定已編譯的 GitlabWorkSpace checkout。
 
-聯合發版由 `scripts/release_manager.py --workspace <工作區>` 手動執行。若包含 GitlabWorkSpace，先提交一致的套件版本、鎖檔及發版目標。協調器在 main CI 通過後等待桌面驗收與正式 tag，再由 `resume` 核對發布結果。
+聯合發版使用 `scripts/release_manager.py --workspace <工作區> plan`，以 `--version Repo=X.Y.Z` 指定各異動專案版本。只發布兩個 Reviewer、Wiki 和 WorkflowKit 時，加上 `--exclude-workbench`。若包含 GitlabWorkSpace，先提交一致的套件版本、鎖檔及發版目標。工作台 main CI 通過後，協調器會等待桌面驗收與正式 tag，再由 `resume` 核對發布結果。

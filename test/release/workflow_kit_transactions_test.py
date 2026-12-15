@@ -57,6 +57,72 @@ class TransactionTests(unittest.TestCase):
         self.root = owned_root
         self.group = self.create_group(self.root, wiki="# User Wiki\n")
 
+    def test_interrupted_legacy_ba_setup_recovers_only_its_owned_environment(self):
+        stage = self.group / ".gitlab-workspace/tool-installs" / ("kit-" + "a" * 32)
+        stage.mkdir(parents=True)
+        owner = {"package": installer.PACKAGE, "group_root": str(self.group)}
+        (stage / "owner.json").write_text(json.dumps(owner), encoding="utf-8")
+        pending = stage / "transaction.json"
+        journal = dict(owner, id=stage.name, schema="gitlab-workspace-kit-transaction/v2",
+                       phase="provisioning-ba", baEnvironment=stage.name)
+        pending.write_text(json.dumps(journal), encoding="utf-8")
+        environment = self.group / ".gitlab-workspace/runtime/ba-verification/.venv" / stage.name
+        environment.mkdir(parents=True)
+        stamp = environment / ".workflow-kit-owner.json"
+        stamp.write_text(json.dumps(dict(owner, transaction="other")), encoding="utf-8")
+        (environment / "partial").touch()
+        with self.assertRaises(installer.KitError):
+            installer.recover_incomplete(self.group)
+        self.assertTrue((environment / "partial").exists())
+        self.assertTrue(pending.exists())
+        stamp.write_text(json.dumps(dict(owner, transaction=stage.name)), encoding="utf-8")
+        with mock.patch.object(installer, "_remove_owned", side_effect=PermissionError("interrupted")):
+            with self.assertRaises(PermissionError):
+                installer.recover_incomplete(self.group)
+        self.assertFalse(environment.exists())
+        self.assertTrue((stage / "ba-recovery/partial").exists())
+        installer.recover_incomplete(self.group)
+        self.assertFalse(stage.exists())
+
+    def test_second_installer_cannot_provision_the_same_worktree(self):
+        program = """
+import runpy, sys
+from pathlib import Path
+from time import monotonic, sleep
+lock = runpy.run_path(sys.argv[1])['KitInstallLock']
+base = Path(sys.argv[2])
+with lock(base / 'shared.lock'):
+    (base / sys.argv[3]).touch()
+    if sys.argv[3] == 'first':
+        deadline = monotonic() + 10
+        while not (base / 'release').exists() and monotonic() < deadline:
+            sleep(0.05)
+"""
+        def start(name):
+            return subprocess.Popen([sys.executable, "-I", "-B", "-c", program,
+                                     installer.__file__, str(self.root), name], stderr=subprocess.PIPE)
+
+        first, second = start("first"), None
+        try:
+            deadline = time.monotonic() + 10
+            while not (self.root / "first").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue((self.root / "first").is_file())
+            second = start("second")
+            _, error = second.communicate(timeout=10)
+            self.assertNotEqual(second.returncode, 0)
+            self.assertIn(b"KitError", error)
+            self.assertFalse((self.root / "second").exists())
+            (self.root / "release").touch()
+            self.assertEqual(first.wait(timeout=10), 0)
+        finally:
+            for process in (first, second):
+                if process and process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                if process and process.stderr:
+                    process.stderr.close()
+
     @unittest.skipUnless(os.name == "nt", "Tests Windows paths longer than MAX_PATH.")
     def test_snapshot_captures_files_below_long_transaction_backup_paths(self):
         backups = Path(".gitlab-workspace/tool-installs/kit-test/backups")
@@ -378,6 +444,16 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                     before_refs = git('show-ref', '--head')
                 with (target / '.gitignore').open('ab') as stream:
                     stream.write(b'\n# User ignore rules\n/my-private-build/\n')
+                if version == '1.15.0':
+                    self.assertIn('commit-reviewer', legacy_manifest['skills'])
+                    self.assertIn('ba-verification', legacy_manifest['capabilities'])
+                    for name in ('.commit-reviewer-runtime/old/snapshot.json', 'wiki/analysis/notes.md',
+                                 '.notebooklm/personal.txt', 'notebooklm.toml',
+                                 '.gitlab-workspace/runtime/ba-verification/jobs/previous/result.json'):
+                        path = target / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b'user-owned content\n')
+                        user_paths.append(path)
                 preserved = {path: path.read_bytes() for path in user_paths}
                 if version in ('1.8.0', '1.9.0', '1.12.4', '1.12.5', '1.12.6', '1.12.7', harness.VERSION):
                     for name in ('routing/merge-reviewer/prior.json', 'sessions/prior/draft.json', 'jobs/prior.json'):
@@ -408,6 +484,7 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                 self.assertEqual(harness.CURRENT_SOURCES["merge-reviewer"]["version"],
                                  status["upstreamVersions"]["merge-reviewer"])
                 self.assertEqual(harness.CURRENT_SOURCES["release-reviewer"]["version"], status["upstreamVersions"]["release-reviewer"])
+                harness.assert_retired_tools_absent(self, target, status)
                 self.assertIn("visualize", status["capabilities"])
                 self.assertNotIn("model-routing", status["capabilities"])
                 self.assertNotIn('syntax-context', status['capabilities'])
@@ -487,16 +564,25 @@ installer.install(Path(sys.argv[2]), 'tar.xz', Path(sys.argv[3]), sys.argv[4], '
                     self.assertEqual(before, self.snapshot(target))
 
     def test_user_modified_retired_router_is_preserved_and_upgrade_is_rejected(self):
-        package, old_installer = zip_assets('1.8.0')
-        target = self.create_group(self.root / 'modified-router')
+        self.assert_retired_edit_preserved('1.8.0', '.agents/skills/model-routing/references/execution.md')
+
+    def test_retired_commit_reviewer_with_edits_or_user_files_blocks_upgrade(self):
+        for name in ('SKILL.md', 'personal.txt'):
+            with self.subTest(name=name):
+                self.assert_retired_edit_preserved('1.15.0', '.agents/skills/commit-reviewer/' + name)
+
+    def assert_retired_edit_preserved(self, version, relative):
+        package, old_installer = zip_assets(version)
+        target = self.create_group(self.root / Path(relative).stem)
         legacy = subprocess.run([sys.executable, '-X', 'utf8', '-B',
             str(ROOT / 'test/release/frozen_installer_runner.py'), str(old_installer), 'install', str(package),
-            str(target), '1.8.0', 'bundled', '--format', 'zip', '--entry-root', 'workflow-kit',
+            str(target), version, 'bundled', '--format', 'zip', '--entry-root', 'workflow-kit',
             '--archive-sha256', hashlib.sha256(package.read_bytes()).hexdigest(), '--profile', 'group'],
             capture_output=True, text=True, encoding='utf-8', check=False)
         self.assertEqual(0, legacy.returncode, legacy.stdout + legacy.stderr)
-        modified = target / '.agents/skills/model-routing/references/execution.md'
-        modified.write_bytes(modified.read_bytes() + b'\nUser-owned routing customization.\n')
+        modified = target / relative
+        with modified.open('ab') as stream:
+            stream.write(b'\nUser-owned customization.\n')
         before = self.snapshot(target)
         upgraded, data = self.install(target)
         self.assertNotEqual(0, upgraded.returncode, data)

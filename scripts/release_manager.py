@@ -699,7 +699,7 @@ class Runner:
 
     def verify_inputs(self):
         repos = self.plan['repositories']
-        if not WORKSPACE_UPSTREAMS | {'WorkflowKit'} <= repos.keys() or repos.keys() - SPECS.keys():
+        if set(repos) not in (set(SPECS), set(SPECS) - {'GitlabWorkSpace'}):
             raise ReleaseError('Workspace integration changed; create a new release plan')
         if (repos.get('GitlabWorkSpace', {}).get('dependencies')
                 or set(self.spec('WorkflowKit')['dependencies']) - WORKSPACE_UPSTREAMS):
@@ -877,6 +877,8 @@ class Runner:
         trusted = json.loads((root / 'resources/workflow-kit/trusted-predecessors.json').read_text(encoding='utf-8'))
         refresh_workspace_readme(root, readme_changes, [item['version'] for item in trusted['packages']])
         self.command('WorkflowKit', 'check-pinned-sources', [sys.executable, '-X', 'utf8', '-B', 'scripts/workflow-kit-sources.py', '--archives-only'])
+        # The delivery record also covers releases that were verified in a previous run.
+        return {name: snapshot['sources'][SPECS[name]['tool']]['commit'] for name in sorted(WORKSPACE_UPSTREAMS)}
 
     @staticmethod
     def require_candidate_ancestor(source, name, candidate, formal_sha):
@@ -921,12 +923,13 @@ class Runner:
                         or report.get('version') != row['targetVersion']
                         or not re.fullmatch('sha256:[0-9a-f]{64}', report.get('snapshot_id') or '')):
                     raise ReleaseError('Wiki preparation did not verify the candidate snapshot')
+        dependencies = {}
         if name == 'WorkflowKit':
-            self.sync_workflowkit()
+            dependencies = self.sync_workflowkit()
             self.command(name, 'assemble-kit', [sys.executable, '-X', 'utf8', '-B', 'scripts/build-workflow-kit.py', '--sync-installer'])
         notes = {'schema': SCHEMA, 'runId': self.plan['id'], 'repository': name, 'targetVersion': row['targetVersion'],
                  'candidate': row['candidate'], 'previousTag': row['baselineTag'],
-                 'dependencies': {dep: self.journal.state['repositories'][dep]['releaseSha'] for dep in row['dependencies']}}
+                 'dependencies': dependencies}
         # Wiki source coverage is intentionally exhaustive. Generated delivery
         # notes belong in external evidence, not an unanalysed new source path.
         notes_path = (self.directory / 'notes' / (name + '.json') if name == 'code-base-llm-wiki'

@@ -33,7 +33,14 @@ path does not prove the user's original input was wrong; compare it with the
 bound request. Preflight failures create no native job. Do not repair a failed
 path by changing the immutable JSON or silently selecting a different Repo.
 
-`view` accepts only native paging options after `--`, for example:
+For a paged Release result, read the initial `status` summary and repeat
+`--action status -- --outcome-cursor <next_outcome_cursor>` until the cursor is
+null. Join decoded chunks in order before parsing the outcome. Use
+`--action status -- --network-log-cursor <next_network_log_cursor>` separately
+for the network log. Each cursor requires its advertised paging feature and
+the same bound request. Keep identity options inside the original request.
+
+`view` accepts native paging options after `--`. For example, run
 
 ```text
 python -X utf8 -B <runner> --review-request <request.json> --expected-request-sha256 <sha256> --action view -- --artifact <hash> --pointer /operations/0/result/lines --offset 0 --page-size 100

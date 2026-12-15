@@ -17,6 +17,17 @@ are fixed by the task; a copied prompt uses the current CLI settings.
    finish and verify the publication receipt. Publication and review completeness
    are separate: deliver genuine necessary gaps in the published outcome.
 
+For Merge v5, verify changed lines on the relevant side, including deleted
+lines, then check dependency versions, business behavior and consumer impact.
+For Release, review deployment candidates and rollout order. Replay a pending
+update from its original file. Resolve unread evidence before declaring the
+review complete. Follow [review launch](review-launch.md) for paged results.
+
+When starting an unbound comparison through the native CLI, use
+`--compare-with` for Merge or `--previous-request-id` for Release with a
+verified report from the same repository and runtime. Keep a supplied launch
+request unchanged. Finish open jobs with their original helper before upgrading.
+
 After interruption, inspect native status and its saved draft/checkpoint. Continue
 unread pages and unfinished decisions; reconcile an older draft hash before using
 its navigation notes. A helper response, saved artifact or ended model turn does
