@@ -29,24 +29,6 @@ def zip_bytes(entries):
     return stream.getvalue()
 
 
-class CommitReviewerSourceTests(unittest.TestCase):
-    def test_canonical_release_accepts_checkout_crlf_and_still_rejects_changed_bytes(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / 'skills/commit-reviewer'
-            source.mkdir(parents=True)
-            entries = {'VERSION': b'0.1.0\n', 'SKILL.md': b'# Commit Reviewer\n', 'asset.bin': b'\x00\r\n'}
-            for name, data in entries.items():
-                (source / name).write_bytes(data.replace(b'\n', b'\r\n') if name != 'asset.bin' else data)
-            tracked = '\n'.join('skills/commit-reviewer/' + name for name in entries)
-            archive = zip_bytes({'commit-reviewer/' + name: data for name, data in entries.items()})
-            with patch.object(release, 'git', return_value=tracked):
-                self.assertEqual(entries, release.verify_source_archive(root, 'CommitReviewer', '0.1.0', archive))
-                (source / 'SKILL.md').write_bytes(b'# Different content\n')
-                with self.assertRaisesRegex(release.ReleaseError, 'differs from committed source'):
-                    release.verify_source_archive(root, 'CommitReviewer', '0.1.0', archive)
-
-
 class GitFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -131,6 +113,21 @@ class GitFixture(unittest.TestCase):
 
 
 class PlanningTests(GitFixture):
+    def test_kit_release_without_extension_checkout(self):
+        (self.workspace / 'GitlabWorkSpace').rename(self.root / 'outside')
+        api = self.api(release.WORKSPACE_UPSTREAMS)
+        targets = {'MergeReviewer', 'ReleaseReviewer', 'code-base-llm-wiki', 'WorkflowKit'}
+        versions = dict.fromkeys(targets, '1.0.1')
+        plan = release.make_plan(self.workspace, versions, api, exclude_workbench=True)
+        self.assertEqual(targets, set(plan['repositories']))
+        self.assertEqual([sorted(targets - {'WorkflowKit'}), ['WorkflowKit']], plan['order'])
+        runner = release.Runner(release.Journal(self.root / 'evidence', plan=plan), api)
+        runner.verify_inputs()
+        self.assertFalse(any('GitlabWorkSpace' in path for _, path, _ in api.calls))
+        with self.assertRaisesRegex(release.ReleaseError, 'exclude-workbench'):
+            release.make_plan(self.workspace, {'GitlabWorkSpace': '1.0.1'}, api, exclude_workbench=True)
+
+
     def test_grouped_checkout_paths_keep_upstream_integration_independent_of_extension(self):
         for name in release.SPECS:
             category = self.workspace / ('Extensions' if name == 'GitlabWorkSpace' else 'Skills')
@@ -710,7 +707,11 @@ class ResumeTests(GitFixture):
         runner = release.Runner(journal, api)
         runner.checkout('code-base-llm-wiki')
         calls = []
-        runner.command = lambda name, label, command: calls.append(command) or {'exitCode': 0}
+        log = journal.directory / 'preparation.log'
+        report = {'wiki_ready': True, 'baseline': self.heads['code-base-llm-wiki'],
+                  'version': '1.0.1', 'snapshot_id': 'sha256:' + 'a' * 64}
+        log.write_text('[]\n' + json.dumps(report), encoding='utf-8')
+        runner.command = lambda name, label, command: calls.append(command) or {'exitCode': 0, 'log': str(log)}
         runner.prepare('code-base-llm-wiki')
         self.assertEqual(1, len(calls))
         self.assertIn('tools/prepare_release.py', calls[0])
@@ -728,7 +729,7 @@ class ResumeTests(GitFixture):
         runner = release.Runner(journal, api)
         runner.checkout('code-base-llm-wiki')
         log = journal.directory / 'readiness.log'
-        log.write_text('[]\n' + json.dumps({'ready_to_export': ready}), encoding='utf-8')
+        log.write_text('[]\n' + json.dumps({'ok': ready}), encoding='utf-8')
         runner.command = lambda name, label, command: {'log': str(log), 'exitCode': 0}
         return runner, release.git(root, 'rev-parse', 'HEAD')
 
@@ -737,7 +738,7 @@ class ResumeTests(GitFixture):
         with patch.object(runner, 'command', wraps=runner.command) as command:
             result = runner.prepare('code-base-llm-wiki')
         self.assertEqual({'sha': candidate}, result)
-        self.assertIn('export-notebooklm.py', ' '.join(command.call_args.args[2]))
+        self.assertIn('tools/validate_release.py --tag v1.0.1', ' '.join(command.call_args.args[2]))
         self.assertEqual('', release.git(runner.tree('code-base-llm-wiki'), 'status', '--porcelain'))
         self.assertEqual(result, runner.prepare('code-base-llm-wiki'))
 

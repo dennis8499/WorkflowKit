@@ -38,11 +38,10 @@ SPECS = {
     'WorkflowKit': {'version': 'VERSION', 'workflow': 'release.yml', 'tool': 'workflowkit'},
     'code-base-llm-wiki': {'version': 'VERSION', 'workflow': 'release.yml', 'tool': 'codebase-wiki'},
     'MergeReviewer': {'version': 'skills/merge-reviewer/VERSION', 'workflow': 'ci.yml', 'tool': 'merge-reviewer'},
-    'CommitReviewer': {'version': 'skills/commit-reviewer/VERSION', 'workflow': 'ci.yml', 'tool': 'commit-reviewer'},
     'ReleaseReviewer': {'version': 'skills/release-reviewer/VERSION', 'workflow': 'ci.yml', 'tool': 'release-reviewer'},
     'GitlabWorkSpace': {'version': 'package.json', 'workflow': 'release.yml'},
 }
-WORKSPACE_UPSTREAMS = frozenset({'code-base-llm-wiki', 'MergeReviewer', 'ReleaseReviewer', 'CommitReviewer'})
+WORKSPACE_UPSTREAMS = frozenset({'code-base-llm-wiki', 'MergeReviewer', 'ReleaseReviewer'})
 STABLE = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\Z')
 RUN_ID = re.compile(r'\d{8}T\d{6}Z-[a-f0-9]{8}\Z')
 
@@ -221,13 +220,17 @@ def require_workspace_release_target(root, version):
     raise ReleaseError('GitlabWorkSpace candidate must commit matching package, lockfile and release-target versions: ' + version)
 
 
-def make_plan(workspace, versions, api):
+def make_plan(workspace, versions, api, *, exclude_workbench=False):
     workspace = Path(workspace).resolve()
+    if exclude_workbench and 'GitlabWorkSpace' in versions:
+        raise ReleaseError('Cannot select GitlabWorkSpace with --exclude-workbench')
     unknown = set(versions) - set(SPECS)
     if unknown:
         raise ReleaseError('Unknown repositories: ' + ', '.join(sorted(unknown)))
     repos = {}
     for name, spec in SPECS.items():
+        if exclude_workbench and name == 'GitlabWorkSpace':
+            continue
         root = repository_path(workspace, name)
         if git(root, 'status', '--porcelain', '--untracked-files=all'):
             raise ReleaseError(f'{name} has uncommitted changes; commit the intended release candidate first')
@@ -309,7 +312,7 @@ def expected_assets(name, version):
         return {'codebase-llm-wiki-codex.zip', 'codebase-llm-wiki-copilot.zip', 'update-manifest.json', 'SHA256SUMS'}
     tool = SPECS[name]['tool']
     base = f'{tool}-{version}.zip'
-    return {base, base + '.sha256'} if name in ('ReleaseReviewer', 'CommitReviewer') else {base}
+    return {base, base + '.sha256'} if name == 'ReleaseReviewer' else {base}
 
 
 def verify_checksums(files):
@@ -341,11 +344,7 @@ def source_entries(root, name):
         path = root / relative
         if path.is_symlink() or getattr(path, 'is_junction', lambda: False)():
             raise ReleaseError('Linked release source')
-        data = path.read_bytes()
-        if name == 'CommitReviewer' and (path.name == 'VERSION' or path.suffix.lower() in
-                {'.md', '.py', '.yaml', '.yml', '.json', '.txt', '.toml'}):
-            data = data.replace(b'\r\n', b'\n')
-        files[path.relative_to(directory).as_posix()] = data
+        files[path.relative_to(directory).as_posix()] = path.read_bytes()
     return files
 
 
@@ -699,9 +698,11 @@ class Runner:
         return bool(comparison and comparison.get('merge_base_commit', {}).get('sha') == sha)
 
     def verify_inputs(self):
-        if 'WorkflowKit' not in self.plan['repositories']:
+        repos = self.plan['repositories']
+        if not WORKSPACE_UPSTREAMS | {'WorkflowKit'} <= repos.keys() or repos.keys() - SPECS.keys():
             raise ReleaseError('Workspace integration changed; create a new release plan')
-        if self.spec('GitlabWorkSpace')['dependencies'] or set(self.spec('WorkflowKit')['dependencies']) - WORKSPACE_UPSTREAMS:
+        if (repos.get('GitlabWorkSpace', {}).get('dependencies')
+                or set(self.spec('WorkflowKit')['dependencies']) - WORKSPACE_UPSTREAMS):
             raise ReleaseError('Workspace upstream integration changed; create a new release plan')
         for name, row in self.plan['repositories'].items():
             if not row['selected']:
@@ -908,13 +909,18 @@ class Runner:
                 if git(root, 'status', '--porcelain', '--untracked-files=all'):
                     raise ReleaseError('Already-versioned Wiki candidate changed during preparation')
                 checked = self.command(name, 'validate-existing-wiki', [sys.executable, '-X', 'utf8', '-B',
-                    '.agents/skills/codebase-wiki/scripts/export-notebooklm.py', '--root', str(root), '--preflight', '--format', 'json'])
+                    'tools/validate_release.py', '--tag', 'v' + row['targetVersion'], '--format', 'json'])
                 report = json.loads(Path(checked['log']).read_text(encoding='utf-8').split('\n', 1)[1])
-                if report.get('ready_to_export') is not True:
+                if report.get('ok') is not True:
                     raise ReleaseError('Already-versioned Wiki must pass complete readiness before release')
             else:
-                self.command(name, 'refresh-release-metadata', [sys.executable, '-X', 'utf8', '-B',
+                checked = self.command(name, 'refresh-release-metadata', [sys.executable, '-X', 'utf8', '-B',
                     'tools/prepare_release.py', '--baseline', row['candidate'], '--version', row['targetVersion'], '--format', 'json'])
+                report = json.loads(Path(checked['log']).read_text(encoding='utf-8').split('\n', 1)[1])
+                if (report.get('wiki_ready') is not True or report.get('baseline') != row['candidate']
+                        or report.get('version') != row['targetVersion']
+                        or not re.fullmatch('sha256:[0-9a-f]{64}', report.get('snapshot_id') or '')):
+                    raise ReleaseError('Wiki preparation did not verify the candidate snapshot')
         if name == 'WorkflowKit':
             self.sync_workflowkit()
             self.command(name, 'assemble-kit', [sys.executable, '-X', 'utf8', '-B', 'scripts/build-workflow-kit.py', '--sync-installer'])
@@ -1222,6 +1228,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='action', required=True)
     plan_parser = sub.add_parser('plan', help='Read candidates and save a frozen release plan; never push or publish')
     plan_parser.add_argument('--version', action='append', default=[], metavar='Repo=X.Y.Z')
+    plan_parser.add_argument('--exclude-workbench', action='store_true',
+                             help='Plan the kit and its upstreams without inspecting or releasing GitlabWorkSpace')
     for command in ('run', 'resume', 'status'):
         sub.add_parser(command).add_argument('run_id')
     args = parser.parse_args(argv)
@@ -1237,7 +1245,7 @@ def main(argv=None):
                 if name in versions:
                     raise ReleaseError('Duplicate target repository: ' + name)
                 versions[name] = version
-            plan = make_plan(args.workspace, versions, GitHub())
+            plan = make_plan(args.workspace, versions, GitHub(), exclude_workbench=args.exclude_workbench)
             if not any(row['selected'] for row in plan['repositories'].values()):
                 print(json.dumps({'status': 'no-changes', 'repositories': list(SPECS)}, ensure_ascii=False))
                 return 0
