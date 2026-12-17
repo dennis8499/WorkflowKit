@@ -172,6 +172,7 @@
     },
     "2.0.0": {
       "archiveSha256": "f90261db29bacc8adb477ec8ba1253c91389a2144c8fbc22d3272675f216c717",
+      "commit": "e5f72d59649c33e776bf497943cf96f198821d2a",
       "installerSha256": "1247e8ac8db744a4fbbe78f14c31e30192dec1f422a1afe0c83d1c474a77814b",
       "profiles": [
         "group",
@@ -179,6 +180,16 @@
       ],
       "sourceSha": "f9188b17c8007a08352932a330317d25aca22322",
       "version": "2.0.0"
+    },
+    "2.1.0": {
+      "archiveSha256": "4a2e7307604dc07d2c9c11e11ebe0c1b65f4cdd62700f7ef1617e0deb908570c",
+      "installerSha256": "2a94a498bc1ef84662501077a6286d138fe8c2d1153051f52886e81d69db0cde",
+      "profiles": [
+        "group",
+        "repository"
+      ],
+      "sourceSha": "2f19d6022d0dbf0671b3710ec2b77c7fa4115f66",
+      "version": "2.1.0"
     }
   },
   "rebuild": {

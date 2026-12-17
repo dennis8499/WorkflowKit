@@ -1,17 +1,17 @@
 # WorkflowKit
 
-WorkflowKit 2.1.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.0、MergeReviewer 0.28.0、ReleaseReviewer 0.14.0、Output Style 與 BMAD 7.2.0。
+WorkflowKit 2.2.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.0、MergeReviewer 0.29.0、ReleaseReviewer 0.15.0、Output Style 與 BMAD 7.2.0。
 
 隨附工具的上游提交與附件 SHA-256 記錄在 [來源快照](resources/offline-tools/source-snapshots.json)。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
 
 ## 安裝
 
-需要 Python 3.11+。解壓 `gitlab-workspace-kit-2.1.0.zip`，在 `workflow-kit/` 執行下列命令。從 BMAD 6 切換時，請在清除舊安裝後重建，或選擇新的目錄。
+需要 Python 3.11+。解壓 `gitlab-workspace-kit-2.2.0.zip`，在 `workflow-kit/` 執行下列命令。從 BMAD 6 切換時，請在清除舊安裝後重建，或選擇新的目錄。
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 2.1.0
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 2.2.0
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 
