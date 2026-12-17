@@ -354,6 +354,9 @@ class ReviewLaunchTests(unittest.TestCase):
                 diagnostic, metrics = map(json.loads, stderr.getvalue().splitlines())
                 self.assertEqual("ReviewLaunchError/v1", diagnostic["schema"])
                 self.assertEqual("launch.runtime-not-writable", diagnostic["code"])
+                self.assertEqual("retry-same-request", diagnostic["next_action"])
+                self.assertTrue(diagnostic["recoverable"])
+                self.assertFalse(diagnostic["terminal"] or diagnostic["child_started"] or diagnostic["existing_job"])
                 self.assertEqual("prepare_runtime", diagnostic["stage"])
                 self.assertEqual("start", diagnostic["action"])
                 self.assertEqual(self.request["request_id"], diagnostic["request_id"])
@@ -407,6 +410,17 @@ class ReviewLaunchTests(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("launcher changed", result.stderr)
         self.assertNotIn("RuntimeError", result.stderr)
+
+    def test_root_view_omits_empty_pointer_and_explains_dropped_argument(self):
+        args = ["--artifact", "b" * 64]
+        self.assertEqual(args, launch.view_arguments(args + ["--pointer", ""]))
+        self.assertEqual(args, launch.view_arguments(args))
+        self.assertEqual(args + ["--pointer", "/"], launch.view_arguments(args + ["--pointer", "/"]))
+        for tail in (["--pointer"], ["--pointer", "--offset", "0"]):
+            with self.assertRaisesRegex(ValueError, "omit --pointer"):
+                launch.view_arguments(args + tail)
+        with self.assertRaises(ValueError):
+            launch.view_arguments(args + ["--pointer", "", "--pointer", "/operations"])
 
     def test_view_cannot_override_identity_or_mutation_mode(self):
         for flag in ("--workspace", "--request-id", "--runtime-root", "--draft-format", "--read-only"):

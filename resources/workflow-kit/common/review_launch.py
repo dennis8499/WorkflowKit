@@ -295,16 +295,22 @@ def require_features(caps: dict, names: tuple[str, ...]) -> None:
 
 def view_arguments(arguments: list[str]) -> list[str]:
     if len(arguments) % 2:
+        if "--pointer" in arguments:
+            raise ValueError("View is missing an option value. For the artifact root omit --pointer entirely. "
+                             "PowerShell may discard an empty string argument.")
         raise ValueError("View accepts documented option/value pairs only.")
     seen = set()
+    options = []
     for index in range(0, len(arguments), 2):
         key, value = arguments[index:index + 2]
         if key not in VIEW_OPTIONS or key in seen or "\0" in value:
             raise ValueError("View arguments cannot override launch identity or execution mode.")
         seen.add(key)
+        if key != "--pointer" or value:
+            options.extend((key, value))
     if ("--artifact" in seen) == ("--requests-file" in seen):
         raise ValueError("View needs exactly one artifact or requests-file.")
-    return arguments
+    return options
 
 
 def schema_arguments(arguments: list[str]) -> list[str]:
@@ -414,6 +420,9 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
         except PermissionError as error:
             print(json.dumps({"schema": "ReviewLaunchError/v1", "code": "launch.runtime-not-writable",
                               "stage": "prepare_runtime", "action": args.action, "path": error.filename,
+                              "terminal": False, "recoverable": True, "child_started": False,
+                              "existing_job": job.exists(), "next_action": "retry-same-request",
+                              "repair": "以有權寫入上述工作目錄的執行身分，重試相同輸入檔、摘要及動作。保留既有 request。",
                               "request_id": request["request_id"], "error": str(error)}, ensure_ascii=False),
                   file=sys.stderr, flush=True)
             return completed(2)
