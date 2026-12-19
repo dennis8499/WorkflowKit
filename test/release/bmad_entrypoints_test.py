@@ -25,7 +25,7 @@ class BmadEntrypointsTests(unittest.TestCase):
         files = builder.kit_skill_files()
         self.assertTrue({'.agents/skills/wk-' + entry['id'] + '/SKILL.md' for entry in registry['entries']} <= files.keys())
         self.assertFalse(any(path.startswith('.agents/skills/bmad-') for path in files))
-        self.assertEqual('7.2.0', registry['bmadVersion'])
+        self.assertEqual('7.2.1', registry['bmadVersion'])
         self.assertEqual(registry['bmadVersion'], next(source['version'] for source in builder.PINNED_SOURCES if source['id'] == 'bmad-method'))
         workspace_registry = ROOT.parent / 'GitlabWorkSpace/resources/bmad/entrypoints.json'
         if workspace_registry.is_file():

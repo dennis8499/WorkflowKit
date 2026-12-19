@@ -102,12 +102,12 @@ class BmadWorkflowKitTests(unittest.TestCase):
 
     def test_source_is_fixed_and_payload_has_both_native_modules_and_offline_wheels(self):
         metadata = json.loads((ROOT / "resources/bmad/source.json").read_text(encoding="utf-8"))
-        self.assertEqual("7.2.0", metadata["version"])
-        self.assertEqual("c978bf8542c3f13f734dc70356266d40514c3a94", metadata["commit"])
+        self.assertEqual("7.2.1", metadata["version"])
+        self.assertEqual("5b9138e610fb5f9d16e302b4be3f5f031f440864", metadata["commit"])
         self.assertEqual(["core-tools", "method"], metadata["modules"])
         self.assertEqual(26, metadata["skillCount"])
         with zipfile.ZipFile(harness.RELEASE_ZIP) as archive:
-            self.assertIn("workflow-kit/sources/bmad-method-7.2.0-codex.zip", archive.namelist())
+            self.assertIn("workflow-kit/sources/bmad-method-7.2.1-codex.zip", archive.namelist())
             manifest = json.loads(archive.read("workflow-kit/manifest.json"))
             wheels = metadata["dependencyWheels"]
             self.assertEqual({"jinja2-3.1.6-py3-none-any.whl", "markupsafe-3.0.3-py3-none-any.whl",
@@ -118,7 +118,7 @@ class BmadWorkflowKitTests(unittest.TestCase):
                 self.assertEqual(wheel["wheelSha256"], installer.digest(archive.read(f"workflow-kit/repository-payload/{path}")))
             routing = tomllib.loads(archive.read("workflow-kit/payload/.agents/skills/bmod-method/help/routing.toml").decode())
             self.assertIn("{project-root}/.agents/gitlab-workspace-kit/run.py", routing["module"]["status_script"])
-        self.assertEqual("7.2.0", manifest["upstream"]["bmad-method"]["version"])
+        self.assertEqual("7.2.1", manifest["upstream"]["bmad-method"]["version"])
         for profile in ("group", "repository"):
             skills = {name for name in manifest["profiles"][profile]["skills"] if installer.bmad_skill_name(name)}
             self.assertEqual(26, len(skills))

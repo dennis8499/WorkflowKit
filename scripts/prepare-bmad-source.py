@@ -19,8 +19,8 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "7.2.0"
-COMMIT = "c978bf8542c3f13f734dc70356266d40514c3a94"
+VERSION = "7.2.1"
+COMMIT = "5b9138e610fb5f9d16e302b4be3f5f031f440864"
 MODULES = ("core-tools", "method")
 SOURCE_ROOT = ROOT / ".tmp" / f"bmad-method-v{VERSION}"
 SOURCE_DIR = ROOT / "resources" / "offline-tools" / "sources"

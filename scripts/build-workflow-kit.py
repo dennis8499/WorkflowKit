@@ -50,11 +50,11 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'payload_sha256': 'a9e313f11b01737f7d74e3f03f3201bbfbbe3e6ed2d91364277f43479bbab489'},
  {'id': 'bmad-method',
   'repository': 'bmad-code-org/BMAD-METHOD',
-  'asset': 'bmad-method-7.2.0-codex.zip',
-  'filename': 'bmad-method-7.2.0-codex.zip',
-  'version': '7.2.0',
-  'sha256': '49b2c98dce5c8c112c75b1539781b5a4e7749aac16621f7b37152906c39f7c69',
-  'root': 'bmad-method-7.2.0-codex'})
+  'asset': 'bmad-method-7.2.1-codex.zip',
+  'filename': 'bmad-method-7.2.1-codex.zip',
+  'version': '7.2.1',
+  'sha256': '043b645aa2d42ee27ed8c0e480b245785404a2ed555a3a25eb7f3d34d1c180fc',
+  'root': 'bmad-method-7.2.1-codex'})
 
 
 def digest(data: bytes) -> str:

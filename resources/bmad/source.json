@@ -1,9 +1,9 @@
 {
-  "codexArchive": "bmad-method-7.2.0-codex.zip",
-  "codexArchiveSha256": "49b2c98dce5c8c112c75b1539781b5a4e7749aac16621f7b37152906c39f7c69",
+  "codexArchive": "bmad-method-7.2.1-codex.zip",
+  "codexArchiveSha256": "043b645aa2d42ee27ed8c0e480b245785404a2ed555a3a25eb7f3d34d1c180fc",
   "codexFileCount": 374,
-  "codexTreeSha256": "17df4b07a94c4de7550ea2fdb72a44157d44f3fac3e4013df7e93e6c5b5cc995",
-  "commit": "c978bf8542c3f13f734dc70356266d40514c3a94",
+  "codexTreeSha256": "a34841b4cdc173b0859f387614e25cfca41892da0de5e1cfeefc3c8c63bbf66a",
+  "commit": "5b9138e610fb5f9d16e302b4be3f5f031f440864",
   "dependencyWheels": {
     "jinja2-3.1.6-py3-none-any.whl": {
       "source": "jinja2-3.1.6-py3-none-any.whl",
@@ -21,27 +21,27 @@
       "wheelSha256": "e1a4a61979b7b273d3caf91a1969a5435360b8346ded15d20708b1859f1ccf58"
     }
   },
-  "documentationUrl": "https://github.com/bmad-code-org/BMAD-METHOD/blob/v7.2.0/docs/start/install-bmad.md",
+  "documentationUrl": "https://github.com/bmad-code-org/BMAD-METHOD/blob/v7.2.1/docs/start/install-bmad.md",
   "id": "bmad-method",
   "license": "MIT",
-  "lockfileSha256": "67bd3ada43706347ec0956654bee18200f21f6ff8ecc688c7d35d8f3c3d7a43d",
+  "lockfileSha256": "42ce7661f7652cbf4cc6bccb71d1e22a6db3771c6940c36752209dfe7c46d38e",
   "modules": [
     "core-tools",
     "method"
   ],
   "normalization": "workflowkit-bmad-codex/v3",
-  "officialArchive": "bmad-method-7.2.0-source.zip",
-  "officialArchiveSha256": "96f47fdd79abc2a5f5238957345da51c22f959a4eb0d66ad66daa44be26115a3",
-  "releaseUrl": "https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v7.2.0",
+  "officialArchive": "bmad-method-7.2.1-source.zip",
+  "officialArchiveSha256": "2f07864ef8deac1dcd1a7366aab018a4dd38c6d247f82624fdc3c7feb3c1d7f9",
+  "releaseUrl": "https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v7.2.1",
   "repository": "https://github.com/bmad-code-org/BMAD-METHOD",
   "schema": "gitlab-workspace-bmad-source/v1",
   "skillCount": 26,
-  "sourceFileCount": 1072,
+  "sourceFileCount": 1104,
   "sourceKind": "official-git-archive",
   "sourceSymlinks": [
     "docs-site/src/content/docs"
   ],
-  "sourceTreeSha256": "1a1d146b31cf7ae97199c35937ec640f6d127d10103ee4dada69539362dcf227",
-  "sourceUrl": "https://github.com/bmad-code-org/BMAD-METHOD/tree/c978bf8542c3f13f734dc70356266d40514c3a94",
-  "version": "7.2.0"
+  "sourceTreeSha256": "c72d95bd84e5e138b89ce307222e4b3fcab8c1a03a381742166b97b575be75a8",
+  "sourceUrl": "https://github.com/bmad-code-org/BMAD-METHOD/tree/5b9138e610fb5f9d16e302b4be3f5f031f440864",
+  "version": "7.2.1"
 }
