@@ -26,7 +26,7 @@
 
 ## 已取得的執行證據
 
-- 三個候選上游共 35 項針對性測試通過。來源快照 13 項、歷史附件 2 項、發行 CI 28 項和兩項正式升格及附件輪轉驗證通過。兩個 Python ABI 均用固定 Git 提交重建 1.3.4 的安裝包並完成遷移。用來重跑的歷史提交與 73 件附件的摘要可查[前版索引](../../test/fixtures/predecessors.json)。
+- 三個候選上游共 35 項針對性測試通過。來源快照 13 項、歷史附件 2 項、發行 CI 28 項和兩項正式升格及附件輪轉驗證通過。兩個 Python ABI 均用固定 Git 提交重建 1.3.4 的安裝包並完成遷移。當時用來重跑的歷史提交與 73 件附件已隨 WorkflowKit 3.0 精簡而移除；這份記錄保留其摘要。
 - GitlabWorkSpace 0.59.0（`76882a65c9c102f73d0669574f84347697c16fa9`）的已編譯 Host 已用最終候選驗證 Group 與 Repository 的安裝、重裝和快取重開。兩種 profile 各核對 53 個 MergeReviewer 檔案及 37 個 ReleaseReviewer 檔案。測試使用本機發行傳輸替身，範圍為 Host 模組與安裝流程。封裝位於 `.tmp/wk-v3/final-candidate/dist`，收據位於 `.tmp/wk-v3/final-candidate/verification/host`。
 - BA 兩個 Python ABI 的環境檢查均為 `ready`，分析均已完成。Z3 各檢查 11 個目標，Hypothesis 與 CrossHair 各檢查 2 個。3.14 首次 CrossHair 達到 30 秒上限並保存部分分析，重跑同一固定文件與模型後完成，兩份收據皆保留。
 - 以 1.13.1 的實際封裝比較，Group 的常用指引從 8,535 降為 2,335 UTF-8 bytes，Repository 從 8,182 降為 2,319。數字包含安裝根的管理指引及其 `profile.md`。移除重複附件、停用的來源 ZIP 及舊 Model Routing 紀錄後，專案工作樹淨減約 1.27 GiB。73 件舊測試附件移出前均完成摘要核對，歷史 Git 物件保留。

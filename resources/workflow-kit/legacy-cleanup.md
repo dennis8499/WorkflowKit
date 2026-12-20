@@ -1,9 +1,9 @@
 # Legacy tool cleanup
 
-A recognized workflow-kit installation upgrades through its recorded ownership
-and transaction backups. The new package removes unchanged retired managed
-Skills and settings automatically. Do not manually remove installation records
-to bypass conflicts. Preserve modified files and resolve the reported paths.
+WorkflowKit 3.0.0 installs into a new target and does not directly upgrade
+WorkflowKit 1.x or 2.x installations. Use a separate target and manually migrate
+user-owned data. Keep the old installation intact until the new one is verified;
+do not copy installer-managed Skills or manifests into the new target.
 
 For older separately installed Wiki or Reviewer tools, remove only the exact
 paths reported by the installer, after saving local changes. Preserve `wiki/`,

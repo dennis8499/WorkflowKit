@@ -62,20 +62,20 @@ class WorkflowKitRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode, result.stderr)
         observed = json.loads(result.stdout)
-        self.assertEqual(str(self.project), observed["cwd"])
+        self.assertEqual(os.path.normcase(str(self.project)), os.path.normcase(observed["cwd"]))
         self.assertEqual([argument], observed["args"])
-        self.assertEqual(str(runtime / "tmp"), observed["temp"])
+        self.assertEqual(os.path.normcase(str(runtime / "tmp")), os.path.normcase(observed["temp"]))
         self.assertEqual(observed["temp"], observed["tmp"])
         self.assertEqual(observed["temp"], observed["tmpdir"])
-        self.assertEqual(str(runtime / "uv-cache"), observed["cache"])
+        self.assertEqual(os.path.normcase(str(runtime / "uv-cache")), os.path.normcase(observed["cache"]))
         self.assertEqual("1", observed["bytecode"])
         self.assertEqual(original_environment, os.environ.copy())
 
         default_runtime = self.invoke("--", sys.executable, "-X", "utf8", "-c",
                                       "import os; print(os.environ['TEMP'])")
         self.assertEqual(0, default_runtime.returncode, default_runtime.stderr)
-        self.assertEqual(str(self.install_root / ".gitlab-workspace/runtime/tmp"),
-                         default_runtime.stdout.strip())
+        self.assertEqual(os.path.normcase(str(self.install_root / ".gitlab-workspace/runtime/tmp")),
+                         os.path.normcase(default_runtime.stdout.strip()))
         self.assertTrue((self.install_root / ".gitlab-workspace/runtime/uv-cache").is_dir())
 
     def test_legacy_auto_environment_does_not_prepare_a_syntax_runtime(self):
@@ -171,8 +171,8 @@ class WorkflowKitRuntimeTests(unittest.TestCase):
         observed = json.loads(result.stdout)
         self.assertEqual(os.path.normcase(os.path.realpath(sys.executable)),
                          os.path.normcase(os.path.realpath(observed["python"])))
-        self.assertEqual(str(runtime / "tmp"), observed["temp"])
-        self.assertEqual(str(runtime / "uv-cache"), observed["cache"])
+        self.assertEqual(os.path.normcase(str(runtime / "tmp")), os.path.normcase(observed["temp"]))
+        self.assertEqual(os.path.normcase(str(runtime / "uv-cache")), os.path.normcase(observed["cache"]))
         self.assertEqual("1", observed["bytecode"])
         self.assertTrue(denied_temp.is_file())
 

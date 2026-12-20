@@ -13,6 +13,6 @@ For branch reviews, read [reviewer execution](references/reviewer-execution.md).
 
 Use [BMAD execution](references/bmad-execution.md) when selecting or running a native stage, resuming a ticket, or handing off a BMAD deliverable.
 
-Install or recover the suite transactionally with the verified manifest. Read [managed tool cleanup](legacy-cleanup.md) for retired files, ownership conflicts or an interrupted upgrade. Preserve user files and settings.
+Install the suite transactionally with the verified manifest. WorkflowKit 3.0.0 does not directly upgrade 1.x or 2.x installations; use a new target and manually migrate user-owned data. Read [managed tool cleanup](legacy-cleanup.md) for ownership conflicts or older separately installed tools. Preserve user files and settings.
 
 Use the native workflow's presentation rules. Load `output-style` only when the user explicitly requests or selects it.

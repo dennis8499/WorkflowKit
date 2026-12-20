@@ -52,7 +52,7 @@ def render_with_support(installer: Path) -> tuple[str, dict]:
     selected = {id(definitions[name]) for name in names if name in definitions}
     catalogs = {
         id(definitions[name]): render_catalog(name, ast.literal_eval(definitions[name].value))
-        for name in ('PROFILE_MANIFESTS', 'TRUSTED_PREDECESSORS') if name in names
+        for name in ('PROFILE_MANIFESTS',) if name in names
     }
     body = ['"""Generated from the verified WorkflowKit installer; status CLI only."""']
     body.extend(source_segment(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom)))
@@ -132,9 +132,8 @@ def run():
 if __name__ == "__main__":
     raise SystemExit(run())''')
     version = ast.literal_eval(definitions['VERSION'].value)
-    predecessors = ast.literal_eval(definitions['TRUSTED_PREDECESSORS'].value)
     support = {'schema': 'WorkflowKitStatusSupport/v1', 'version': version,
-               'versions': sorted({version, *(row['version'] for row in predecessors['packages'])})}
+               'versions': [version]}
     return '\n\n'.join(body) + '\n', support
 
 

@@ -1,17 +1,17 @@
 # WorkflowKit
 
-WorkflowKit 2.2.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.0、MergeReviewer 0.29.0、ReleaseReviewer 0.15.0、Output Style 與 BMAD 7.2.1。
+WorkflowKit 3.0.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.1、MergeReviewer 0.29.1、ReleaseReviewer 0.15.1、Output Style 與 BMAD 7.2.1。
 
 隨附工具的上游提交與附件 SHA-256 記錄在 [來源快照](resources/offline-tools/source-snapshots.json)。歷史功能與驗證紀錄見 [發行說明](docs/releases)。
 
 ## 安裝
 
-需要 Python 3.11+。解壓 `gitlab-workspace-kit-2.2.0.zip`，在 `workflow-kit/` 執行下列命令。從 BMAD 6 切換時，請在清除舊安裝後重建，或選擇新的目錄。
+需要 Python 3.11+。解壓 `gitlab-workspace-kit-3.0.0.zip`，在 `workflow-kit/` 執行下列命令。
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 2.2.0
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 3.0.0
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 
@@ -34,11 +34,9 @@ GitLab Workspace 0.63.0 搭配本機 2.1.0 套件，可在 Skills 表單選擇�
 
 Wiki 環境診斷可透過工作台執行，或從安裝根目錄執行 `python -X utf8 -B .agents/skills/codebase-wiki/scripts/doctor.py --root . --format json`。檢查不會修復檔案。業務流程、規則及需求在 Ingest 中維護。
 
-## 從 2.0.0 或 1.x 升級
+## 從舊版手動遷移
 
-升級前先用原版本完成進行中的審查，保存原始請求及報告。2.0.0 可使用相同根目錄及 profile 升級。需要回復時使用安裝結果中的交易路徑，並先另存安裝後的本機修改。
-
-2.0 移除 CommitReviewer、BA／SA／SD 文件產生、BA 邏輯驗證及 NotebookLM 匯出。使用原本的安裝目錄和 profile 執行安裝。安裝器會移除可核對的退役檔案，保留既有報告、Wiki、設定及執行紀錄。若受管檔案有本機修改，或退役技能目錄內有自建檔案，升級會停止。請先備份並處理衝突，再重新執行。詳見[升級與回滾說明](docs/releases/v2.0.0.md)。
+WorkflowKit 3.0.0 不支援從 1.x 或 2.x 直接升級。請在新的目錄安裝，再手動複製 Wiki、報告、BMAD 自訂設定及其他使用者資料。安裝器遇到舊版 WorkflowKit 管理標記時會停止，不會執行遷移。保留舊目錄直到確認新環境可用；不要複製安裝器管理的 Skills 或 manifest。
 
 ## 維護
 
@@ -47,7 +45,7 @@ python -X utf8 -B scripts/workflow-kit-sources.py
 python -X utf8 -B scripts/test.py
 ```
 
-完整回歸從本機 Git 取用[固定的歷史附件](test/fixtures/predecessors.json)，缺件時會指出所需的提交和路徑。日常建置使用現行快照。編修套件指引後，先以 `--freeze-workspace` 更新快照，再以建置器的 `--sync-installer` 更新受追蹤的安裝器。
+完整回歸以目前來源快照和新安裝流程為準，不需要舊版 Git 附件。編修套件指引後，先以 `--freeze-workspace` 更新快照，再以建置器的 `--sync-installer` 更新受追蹤的安裝器。
 
 來源檢查預設只讀固定附件，`--archives-only` 可明確指定同一模式。比較本機來源時使用 `--source-repo TOOL=PATH`，可重複提供。凍結候選時同時指定 `--freeze --candidate-source TOOL=SHA --source-repo TOOL=PATH`。跨 Repo 測試以 `WORKFLOWKIT_WORKBENCH_ROOT` 指定已編譯的 GitlabWorkSpace checkout。
 

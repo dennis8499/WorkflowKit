@@ -20,14 +20,12 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import release_manager as release
 
-
 def zip_bytes(entries):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, 'w') as archive:
         for name, data in entries.items():
             archive.writestr(name, data)
     return stream.getvalue()
-
 
 class GitFixture(unittest.TestCase):
     @classmethod
@@ -111,7 +109,6 @@ class GitFixture(unittest.TestCase):
         versions = versions or {name: '1.0.1' for name in set(changed) | ({'WorkflowKit'} if set(changed) & release.WORKSPACE_UPSTREAMS else set())}
         return release.make_plan(self.workspace, versions, api), api
 
-
 class PlanningTests(GitFixture):
     def test_kit_release_without_extension_checkout(self):
         (self.workspace / 'GitlabWorkSpace').rename(self.root / 'outside')
@@ -126,7 +123,6 @@ class PlanningTests(GitFixture):
         self.assertFalse(any('GitlabWorkSpace' in path for _, path, _ in api.calls))
         with self.assertRaisesRegex(release.ReleaseError, 'exclude-workbench'):
             release.make_plan(self.workspace, {'GitlabWorkSpace': '1.0.1'}, api, exclude_workbench=True)
-
 
     def test_grouped_checkout_paths_keep_upstream_integration_independent_of_extension(self):
         for name in release.SPECS:
@@ -200,20 +196,10 @@ class PlanningTests(GitFixture):
         self.assertIn('Download release-reviewer-1.0.1.zip', text)
         self.assertIn('Historical dist/release-reviewer-1.0.0.zip', text)
 
-    def test_workspace_current_versions_and_upgrade_list_follow_pins(self):
-        root = self.workspace / 'GitlabWorkSpace'
-        (root / 'README.md').write_text('# Workspace\n\n## 使用\nWorkspace v1.0.1, Wiki 0.6.1\n1.0.1 支援固定摘要驗證過的 0.9.0 升級與交易回復；保留內容。\n\n## 1.0.0 更新\nWiki 0.6.1\n', encoding='utf-8')
-        release.bump_version(root, 'GitlabWorkSpace', '1.0.1')
-        release.refresh_workspace_readme(root, [('Wiki', '0.6.1', '0.6.2')], ['0.9.0', '1.0.0', '0.9.0'])
-        text = (root / 'README.md').read_text(encoding='utf-8')
-        self.assertIn('Workspace v1.0.1, Wiki 0.6.2', text)
-        self.assertIn('1.0.1 支援固定摘要驗證過的 0.9.0、1.0.0 升級與交易回復；保留內容。', text)
-        self.assertIn('## 1.0.0 更新\nWiki 0.6.1', text)
-
     def test_workspace_current_release_highlights_follow_pins_without_rewriting_older_history(self):
         root = self.workspace / 'GitlabWorkSpace'
         (root / 'README.md').write_text('# Workspace\n\n## 1.0.1 更新\nWiki 0.6.3\n\n## 1.0.0 更新\nWiki 0.6.3\n\n## 0.9.0 更新\nWiki 0.6.3\n', encoding='utf-8')
-        release.refresh_workspace_readme(root, [('Wiki', '0.6.3', '0.6.4')], [])
+        release.refresh_workspace_readme(root, [('Wiki', '0.6.3', '0.6.4')])
         text = (root / 'README.md').read_text(encoding='utf-8')
         self.assertIn('## 1.0.1 更新\nWiki 0.6.4', text)
         self.assertIn('## 1.0.0 更新\nWiki 0.6.3', text)
@@ -223,7 +209,7 @@ class PlanningTests(GitFixture):
         root = self.workspace / 'WorkflowKit'
         (root / 'README.md').write_text('# WorkflowKit\n\nWiki 0.7.2\n\n## 1.0.0 更新\nWiki 0.7.2\n\n## 0.9.0 更新\nWiki 0.7.2\n', encoding='utf-8')
         self.assertFalse((root / 'package.json').exists())
-        release.refresh_workspace_readme(root, [('Wiki', '0.7.2', '0.7.3')], [])
+        release.refresh_workspace_readme(root, [('Wiki', '0.7.2', '0.7.3')])
         text = (root / 'README.md').read_text(encoding='utf-8')
         self.assertIn('# WorkflowKit\n\nWiki 0.7.3', text)
         self.assertIn('## 1.0.0 更新\nWiki 0.7.3', text)
@@ -267,10 +253,9 @@ class PlanningTests(GitFixture):
                     encoding='utf-8',
                 )
                 release.bump_version(root, 'WorkflowKit', '1.12.5')
-                release.refresh_workspace_readme(root, [('MergeReviewer', '0.25.0', '0.25.1')], [])
+                release.refresh_workspace_readme(root, [('MergeReviewer', '0.25.0', '0.25.1')])
                 self.assertEqual('1.12.5\n', version_file.read_text(encoding='utf-8'))
                 self.assertEqual(expected, readme.read_text(encoding='utf-8'))
-
 
 class JournalTests(unittest.TestCase):
     def setUp(self):
@@ -338,7 +323,6 @@ class JournalTests(unittest.TestCase):
                 with second.lock():
                     self.fail('A different evidence path bypassed workspace ownership')
 
-
 class ArchiveTests(unittest.TestCase):
     def test_archive_boundary_checks(self):
         for path in ('../outside', '/absolute', 'C:/outside'):
@@ -378,7 +362,6 @@ class ArchiveTests(unittest.TestCase):
             namespace = {}
             exec(result, namespace)
             self.assertEqual('two', namespace['PINNED_SOURCES'][0]['id'])
-
 
 class WorkflowKitDeliveryTests(unittest.TestCase):
     WIKI_VERSION = '.agents/skills/codebase-wiki/VERSION'
@@ -497,7 +480,6 @@ class WorkflowKitDeliveryTests(unittest.TestCase):
         (self.runner.tree('WorkflowKit') / 'resources/workflow-kit-installer.py').write_bytes(b'changed')
         with self.assertRaisesRegex(release.ReleaseError, 'installer differs from committed WorkflowKit source'):
             self.runner.verify_workflowkit(files)
-
 
 class ResumeTests(GitFixture):
     def test_extension_pauses_and_resumes_only_for_the_verified_commit_tag(self):
@@ -789,17 +771,13 @@ class ResumeTests(GitFixture):
             pin.update(minimum_version='1.0.0', payload_sha256='0' * 64)
         release.atomic_write(root / 'scripts/build-workflow-kit.py',
             ('PINNED_SOURCES = (' + repr(pin) + ',)\n').encode('utf-8'))
-        release.atomic_write(root / 'resources/workflow-kit/trusted-predecessors.json', b'{"packages": []}')
         data = zip_bytes({tool + '/VERSION': archive_version})
         calls = []
 
         def downloads(name, version, sha, destination):
             calls.append((name, version, sha))
-            if name == repository:
-                return {tool + '-1.0.0.zip': data}, {'sourceSha': sha}
-            self.assertEqual('WorkflowKit', name)
-            return {'workflowkit-installer-1.0.0.py': zip_bytes({
-                'extension/resources/workflow-kit-installer.py': b'installer'})}, {}
+            self.assertEqual(repository, name)
+            return {tool + '-1.0.0.zip': data}, {'sourceSha': sha}
 
         runner.downloads = downloads
         runner.command = lambda *args: {'exitCode': 0}
@@ -807,15 +785,13 @@ class ResumeTests(GitFixture):
 
     def test_kit_notes_include_every_pinned_release_even_if_published_earlier(self):
         runner, _, _ = self.published_upstream_promotion()
-        with patch.object(release, 'freeze_predecessor'):
-            runner.prepare('WorkflowKit')
+        runner.prepare('WorkflowKit')
         notes = json.loads((runner.tree('WorkflowKit') / 'docs/releases/v1.0.1.json').read_bytes())
         self.assertEqual({name: self.heads[name] for name in release.WORKSPACE_UPSTREAMS}, notes['dependencies'])
 
     def test_new_plan_promotes_already_published_upstream_using_verified_formal_bytes(self):
         runner, data, calls = self.published_upstream_promotion()
-        with patch.object(release, 'freeze_predecessor'):
-            runner.sync_workflowkit()
+        runner.sync_workflowkit()
         snapshot = json.loads((runner.tree('WorkflowKit') /
             'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))['sources']['merge-reviewer']
         self.assertEqual('official-release', snapshot['sourceKind'])
@@ -824,13 +800,12 @@ class ResumeTests(GitFixture):
         self.assertEqual(release.digest(data), snapshot['archiveSha256'])
         self.assertEqual(data, (runner.tree('WorkflowKit') /
             'resources/offline-tools/sources/merge-reviewer-1.0.0.zip').read_bytes())
-        self.assertEqual(['MergeReviewer', 'WorkflowKit'], [row[0] for row in calls])
+        self.assertEqual(['MergeReviewer'], [row[0] for row in calls])
         self.assertTrue((runner.directory / 'verification/MergeReviewer-reused.json').is_file())
 
     def test_release_reviewer_promotion_refreshes_compatibility_identity_from_verified_files(self):
         runner, _, _ = self.published_upstream_promotion(repository='ReleaseReviewer')
-        with patch.object(release, 'freeze_predecessor'):
-            runner.sync_workflowkit()
+        runner.sync_workflowkit()
         builder = runner.tree('WorkflowKit') / 'scripts/build-workflow-kit.py'
         namespace = {}
         exec(builder.read_text(encoding='utf-8'), namespace)
@@ -860,10 +835,8 @@ class ResumeTests(GitFixture):
         snapshots['sources']['merge-reviewer'].update(sourceKind='local-candidate', commit=candidate)
         path.write_bytes(release.encoded(snapshots))
         files = {'merge-reviewer-1.0.1.zip': zip_bytes({'merge-reviewer/VERSION': b'1.0.1\n'})}
-        runner.downloads = Mock(side_effect=[(files, {'sourceSha': formal}),
-                                            ({'workflowkit-installer-1.0.0.py': b'installer'}, {})])
-        with patch.object(release, 'freeze_predecessor'):
-            runner.sync_workflowkit()
+        runner.downloads = Mock(side_effect=[(files, {'sourceSha': formal})])
+        runner.sync_workflowkit()
         promoted = json.loads(path.read_bytes())['sources']['merge-reviewer']
         self.assertEqual(('official-release', '1.0.1', formal),
                          (promoted['sourceKind'], promoted['version'], promoted['commit']))
@@ -913,87 +886,6 @@ class ResumeTests(GitFixture):
             with self.subTest(action=action.__name__), self.assertRaisesRegex(release.ReleaseError, 'interrupted'):
                 action('MergeReviewer')
         self.assertEqual(before, len(api.calls))
-
-    def test_predecessor_freeze_preserves_both_profiles_and_rejects_conflicts(self):
-        root = self.workspace / 'GitlabWorkSpace'
-        trusted_path = root / 'resources/workflow-kit/trusted-predecessors.json'
-        trusted_path.parent.mkdir(parents=True)
-        trusted_path.write_text('{"packages": []}')
-        fields = {'agentBlockSha256': 'a', 'capabilities': [], 'payloadSha256': 'b', 'profileHashes': {},
-                  'skills': [], 'overlays': {}, 'files': {'.agents/skills/retired/x': 'c',
-                      '.agents/gitlab-workspace-kit/run.py': 'e',
-                        '.agents/gitlab-workspace-kit/review_launch.py': 'g',
-                        '.agents/gitlab-workspace-kit/runner-capabilities.json': 'h',
-                      '.agents/gitlab-workspace-kit/references/guide.md': 'f'}}
-        manifest = {'version': '1.0.0', 'upstream': {}, 'wikiInstalledVersionSha256': 'd',
-                    'profiles': {'group': fields, 'repository': fields}}
-        files = {'gitlab-workspace-kit-1.0.0.zip': zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest),
-                                                           'workflow-kit/install.py': b'installer'})}
-        release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
-        release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
-        trusted = json.loads(trusted_path.read_text())
-        self.assertEqual({'group', 'repository'}, {item['profile'] for item in trusted['packages']})
-        for item in trusted['packages']:
-            self.assertEqual({'.agents/gitlab-workspace-kit/run.py': 'e',
-                              '.agents/gitlab-workspace-kit/review_launch.py': 'g',
-                              '.agents/gitlab-workspace-kit/runner-capabilities.json': 'h',
-                              '.agents/gitlab-workspace-kit/references/guide.md': 'f'}, item['extensionFiles'])
-        with self.assertRaisesRegex(release.ReleaseError, 'conflicts'):
-            release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'changed installer')
-
-    def test_predecessor_freeze_keeps_distinct_same_version_candidate_and_formal_identities(self):
-        root = self.workspace / 'WorkflowKit'
-        trusted_path = root / 'resources/workflow-kit/trusted-predecessors.json'
-        trusted_path.parent.mkdir(parents=True, exist_ok=True)
-        candidate = {'version': '1.0.0', 'profile': 'group', 'bmadMode': 'external',
-                     'payloadSha256': 'c' * 64, 'upstream': {}, 'overlays': {}}
-        trusted_path.write_bytes(release.encoded({'packages': [candidate]}))
-        fields = {'agentBlockSha256': 'a' * 64, 'capabilities': [], 'payloadSha256': 'b' * 64,
-                  'profileHashes': {}, 'skills': [], 'overlays': {}, 'files': {}}
-        bundled = {**fields, 'payloadSha256': 'd' * 64, 'variants': {'external': fields}}
-        manifest = {'version': '1.0.0', 'upstream': {}, 'wikiInstalledVersionSha256': 'a' * 64,
-                    'profiles': dict.fromkeys(('group', 'repository'), bundled)}
-        files = {'gitlab-workspace-kit-1.0.0.zip': zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest),
-                                                           'workflow-kit/install.py': b'installer'})}
-        release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
-        release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
-        records = json.loads(trusted_path.read_bytes())['packages']
-        self.assertEqual(5, len(records))
-        self.assertEqual(candidate, records[0])
-        self.assertEqual({(profile, mode) for profile in ('group', 'repository') for mode in ('bundled', 'external')},
-                         {(row['profile'], row['bmadMode']) for row in records[1:]})
-        exact = next(row for row in records[1:] if row['profile'] == 'group' and row['bmadMode'] == 'external')
-        self.assertEqual('b' * 64, exact['payloadSha256'])
-        exact['capabilities'] = ['different']
-        trusted_path.write_bytes(release.encoded({'packages': records}))
-        with self.assertRaisesRegex(release.ReleaseError, 'trusted predecessor conflicts'):
-            release.freeze_predecessor(root, '1.0.0', 'a' * 40, files, b'installer')
-
-    def test_official_fixture_rolls_to_verified_git_history_on_next_freeze(self):
-        root = self.workspace / 'WorkflowKit'
-        trusted = root / 'resources/workflow-kit/trusted-predecessors.json'
-        release.atomic_write(trusted, b'{"packages": []}')
-        fields = {'agentBlockSha256': 'a', 'capabilities': [], 'payloadSha256': 'b', 'profileHashes': {},
-                  'skills': [], 'overlays': {}, 'files': {}}
-        fixture_paths = []
-        for version in ('1.1.0', '1.1.1'):
-            name = f'gitlab-workspace-kit-{version}.zip'
-            manifest = {'version': version, 'upstream': {}, 'wikiInstalledVersionSha256': 'd',
-                        'profiles': dict.fromkeys(('group', 'repository'), fields)}
-            package = zip_bytes({'workflow-kit/manifest.json': release.encoded(manifest),
-                                 'workflow-kit/install.py': b'installer'})
-            fixture = release.freeze_predecessor(root, version, 'a' * 40, {name: package}, b'installer')
-            fixture_paths.append(fixture / name)
-            if version == '1.1.0':
-                release.git(root, 'add', 'test', 'resources/workflow-kit/trusted-predecessors.json')
-                release.git(root, 'commit', '-m', 'Freeze one predecessor ZIP')
-                archived_at = release.git(root, 'rev-parse', 'HEAD')
-        index = json.loads((root / 'test/fixtures/predecessors.json').read_bytes())['official']
-        self.assertEqual(archived_at, index['1.1.0']['commit'])
-        self.assertFalse(fixture_paths[0].exists())
-        self.assertTrue(fixture_paths[1].is_file())
-        self.assertEqual({'provenance.json', fixture_paths[1].name}, {path.name for path in fixture_paths[1].parent.iterdir()})
-
 
 if __name__ == '__main__':
     unittest.main()

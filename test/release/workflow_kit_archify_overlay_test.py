@@ -70,7 +70,8 @@ let attempts = 0;
 let injectLateClaim = false;
 fs.linkSync = (source, destination) => {
   attempts += 1;
-  if (injectLateClaim && path.resolve(destination) === target && !fs.existsSync(destination)) {
+  if (injectLateClaim && path.resolve(destination).toLowerCase() === target.toLowerCase()
+      && !fs.existsSync(destination)) {
     fs.writeFileSync(destination, 'late claimant\n');
   }
   const error = new Error('simulated sandbox hard-link denial');
@@ -452,12 +453,13 @@ await browser.sessionPromise;
 exit();
 const profile = browser.profileRoot;
 const moved = profile + '-moved';
-assert.equal(path.dirname(profile), process.cwd());
+assert.equal(path.dirname(profile).toLowerCase(), process.cwd().toLowerCase());
 renameSync(profile, moved);
 mkdirSync(profile);
 const sentinel = path.join(profile, 'replacement.txt');
 writeFileSync(sentinel, 'replacement');
-await assert.rejects(browser.close(), { code: 'ARCHIFY_TEMP_CLEANUP', directory: profile });
+await assert.rejects(browser.close(), error => error.code === 'ARCHIFY_TEMP_CLEANUP'
+  && error.directory.toLowerCase() === profile.toLowerCase());
 assert.equal(readFileSync(sentinel, 'utf8'), 'replacement');
 assert.equal(existsSync(moved), true);
 ''')
