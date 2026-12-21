@@ -103,9 +103,9 @@ class ExportedStatusTests(unittest.TestCase):
         catalog = json.loads(self.helper.with_suffix('.json').read_bytes())
         self.assertIn(catalog['version'], catalog['versions'])
 
-    def test_compact_status_export_preserves_all_trust_records(self):
+    def test_compact_status_export_preserves_current_profile_manifest(self):
         source = (ROOT / 'resources/workflow-kit-installer.py').read_text(encoding='utf-8')
-        catalog_names = {'PROFILE_MANIFESTS', 'TRUSTED_PREDECESSORS'}
+        catalog_names = {'PROFILE_MANIFESTS'}
         catalogs = {
             node.targets[0].id: node for node in ast.parse(source).body
             if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)

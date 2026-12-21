@@ -429,7 +429,7 @@ def bump_version(root, name, version):
         atomic_write(readme, ''.join(sections).encode('utf-8'))
 
 
-def refresh_workspace_readme(root, changes, predecessor_versions):
+def refresh_workspace_readme(root, changes):
     path = root / 'README.md'
     if not path.is_file():
         return
@@ -438,7 +438,6 @@ def refresh_workspace_readme(root, changes, predecessor_versions):
     standalone_kit = version_file.is_file()
     current_version = (version_file.read_text(encoding='utf-8').strip() if standalone_kit
                        else json.loads((root / 'package.json').read_text(encoding='utf-8'))['version'])
-    supported = '、'.join(sorted(set(predecessor_versions), key=version_tuple))
     for index, section in enumerate(sections):
         heading = re.match(r'^##\s+v?(\d+\.\d+\.\d+)\b', section)
         if heading and heading[1] != current_version:
@@ -448,9 +447,6 @@ def refresh_workspace_readme(root, changes, predecessor_versions):
             section, history = split_readme_summary(section)
         for alias, previous, version in changes:
             section = section.replace(alias + ' ' + previous, alias + ' ' + version)
-        if supported:
-            section = re.sub(r'(?m)^(\d+\.\d+\.\d+ 支援固定摘要驗證過的 )[^\n]*?( 升級與交易回復)',
-                             lambda match: match[1] + supported + match[2], section)
         sections[index] = section + history
     atomic_write(path, ''.join(sections).encode('utf-8'))
 
@@ -463,109 +459,6 @@ def rewrite_pins(builder, pins):
     lines = text.splitlines(keepends=True)
     lines[node.lineno - 1:node.end_lineno] = ['PINNED_SOURCES = ' + pprint.pformat(tuple(pins), width=110, sort_dicts=False) + '\n']
     atomic_write(builder, ''.join(lines).encode('utf-8'))
-
-
-def freeze_predecessor(root, version, source_sha, files, installer, *, local=False):
-    fixtures = load_module(Path(__file__).with_name('predecessor_fixtures.py'), '_release_predecessor_fixtures')
-    if not fixtures.COMMIT.fullmatch(source_sha):
-        raise ReleaseError('Predecessor requires a full source commit')
-    name = fixtures.zip_name(version)
-    package = files[name]
-    entries = safe_entries(package)
-    manifest = json.loads(entries['workflow-kit/manifest.json'])
-    if manifest['version'] != version or set(manifest['profiles']) != {'group', 'repository'}:
-        raise ReleaseError('Predecessor must contain both exact-version profiles')
-    if entries.get('workflow-kit/install.py') != installer:
-        raise ReleaseError('Predecessor installer conflicts with the embedded installer')
-    relative = fixtures.fixture_path(version)
-    fixture = root / (Path('.tmp/predecessors') / version / source_sha if local else relative)
-    package_path = fixture / name
-    provenance = {'version': version, 'sourceSha': source_sha, 'archiveSha256': digest(package),
-                  'installerSha256': digest(installer), 'profiles': ['group', 'repository']}
-    if package_path.exists() and package_path.read_bytes() != package:
-        raise ReleaseError('Existing predecessor package conflicts with frozen bytes')
-    index = fixtures.read_index(root)
-    retired = []
-    if not local:
-        old = index['official'].get(version)
-        if old and any(old.get(key) != value for key, value in provenance.items()):
-            raise ReleaseError('Existing official predecessor conflicts with its indexed identity')
-        if not old:
-            index['official'][version] = provenance
-        for older, record in index['official'].items():
-            if older == version:
-                continue
-            old_relative = fixtures.fixture_path(older) / fixtures.zip_name(older)
-            old_path = root / old_relative
-            if record.get('commit') and not old_path.exists():
-                continue
-            commit = record.get('commit') or git(root, 'rev-parse', 'HEAD')
-            archived = fixtures.committed_blob(root, commit, old_relative)
-            fixtures.verify(archived, record['archiveSha256'], old_relative)
-            if old_path.is_file():
-                fixtures.verify(old_path.read_bytes(), record['archiveSha256'], old_relative)
-                retired.append(old_path)
-            record['commit'] = commit
-    legacy_bmad = {}
-    if 'bmad-method' in manifest['upstream']:
-        names = {'BMAD_RUNTIME_FILES': 'bmadFiles', 'BMAD_CONFIG_TEMPLATE': 'bmadConfigTemplate',
-                 'BMAD_FILES_MANIFEST_TEMPLATE': 'bmadFilesManifestTemplate'}
-        for node in ast.parse(installer.decode('utf-8')).body:
-            if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                    and isinstance(node.targets[0], ast.Name) and node.targets[0].id in names):
-                legacy_bmad[names[node.targets[0].id]] = ast.literal_eval(node.value)
-        if set(legacy_bmad) != set(names.values()):
-            raise ReleaseError('Predecessor lacks exact legacy BMAD marker identity')
-    trusted_path = root / 'resources/workflow-kit/trusted-predecessors.json'
-    trusted = json.loads(trusted_path.read_text(encoding='utf-8'))
-    for profile, bundled_fields in manifest['profiles'].items():
-        variants = bundled_fields.get('variants')
-        if variants is None:
-            modes = [(None, bundled_fields)]
-        else:
-            external_fields = variants.get('external')
-            if not isinstance(external_fields, dict):
-                raise ReleaseError('Predecessor external BMAD variant is missing')
-            modes = [('bundled', bundled_fields), ('external', external_fields)]
-        for mode, fields in modes:
-            upstream = manifest['upstream']
-            if mode == 'external':
-                upstream = {key: value for key, value in upstream.items() if key != 'bmad-method'}
-            record = {'version': version, 'profile': profile, 'upstream': upstream,
-                      'wikiInstalledVersionSha256': manifest['wikiInstalledVersionSha256']}
-            if mode is not None:
-                record['bmadMode'] = mode
-            for key in ('agentBlockSha256', 'capabilities', 'payloadSha256', 'profileHashes', 'skills', 'overlays'):
-                record[key] = fields[key]
-            all_files = fields['files']
-            record['files'] = {key: value for key, value in all_files.items()
-                               if key.startswith('.agents/skills/') and not key.startswith('.agents/skills/codebase-wiki/')}
-            record['wikiFiles'] = {key: value for key, value in all_files.items()
-                                   if key.startswith('.agents/skills/codebase-wiki/')}
-            record['extensionFiles'] = {key: value for key, value in all_files.items()
-                                        if key in ('.agents/gitlab-workspace-kit/run.py',
-                                                   '.agents/gitlab-workspace-kit/review_launch.py',
-                                                   '.agents/gitlab-workspace-kit/runner-capabilities.json')
-                                        or key.startswith(('.agents/gitlab-workspace-kit/scripts/', '.agents/gitlab-workspace-kit/references/'))}
-            if mode != 'external':
-                record.update(legacy_bmad)
-            else:
-                record['bmadFiles'] = {}
-            old = next((item for item in trusted['packages'] if item.get('profile', 'group') == profile
-                        and all(item.get(key) == record[key] for key in ('version', 'payloadSha256', 'upstream', 'overlays'))), None)
-            if old and old != record:
-                raise ReleaseError('Existing trusted predecessor conflicts with official manifest')
-            if not old:
-                trusted['packages'].append(record)
-    if local or not index['official'][version].get('commit'):
-        atomic_write(package_path, package)
-        atomic_write(fixture / 'provenance.json', encoded(provenance))
-    atomic_write(trusted_path, encoded(trusted))
-    if not local:
-        atomic_write(root / fixtures.INDEX, encoded(index))
-        for path in retired:
-            path.unlink()
-    return fixture
 
 
 def pid_alive(pid):
@@ -865,17 +758,7 @@ class Runner:
         sources = load_module(Path(__file__).with_name('workflow-kit-sources.py'), '_release_workflowkit_sources')
         snapshot['workspaceFiles'] = sources.workspace_files(root)
         atomic_write(snapshot_path, encoded(snapshot))
-        row = self.spec('WorkflowKit')
-        if row['baselineTag']:
-            version = row['baselineTag'][1:]
-            files, record = self.downloads('WorkflowKit', version, row['baseline'], self.directory / 'predecessor')
-            installer = files[f'workflowkit-installer-{version}.py']
-            freeze_predecessor(root, version, row['baseline'], files, installer)
-            # Freezing predecessors changes an owned profile input.
-            snapshot['workspaceFiles']['resources/workflow-kit/trusted-predecessors.json'] = digest((root / 'resources/workflow-kit/trusted-predecessors.json').read_bytes())
-            atomic_write(snapshot_path, encoded(snapshot))
-        trusted = json.loads((root / 'resources/workflow-kit/trusted-predecessors.json').read_text(encoding='utf-8'))
-        refresh_workspace_readme(root, readme_changes, [item['version'] for item in trusted['packages']])
+        refresh_workspace_readme(root, readme_changes)
         self.command('WorkflowKit', 'check-pinned-sources', [sys.executable, '-X', 'utf8', '-B', 'scripts/workflow-kit-sources.py', '--archives-only'])
         # The delivery record also covers releases that were verified in a previous run.
         return {name: snapshot['sources'][SPECS[name]['tool']]['commit'] for name in sorted(WORKSPACE_UPSTREAMS)}

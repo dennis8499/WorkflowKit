@@ -10,7 +10,7 @@
 
 1.10.0 發行準備另通過 21 個必要 metadata／來源／入口／樣式／descriptor／前版識別案例中的 20 個，1 個 symbolic-link 權限限制而略過。`workflow-kit-sources.py --archives-only` 驗證五個來源與 28 個 workspace 檔案；官方 build／verify-release 驗證 ZIP、獨立安裝器、相同 installer 副本及 checksum inventory。安裝器 7,385,352 bytes 小於既有 8 MiB 限制，ZIP 33,658,214 bytes 小於 80 MiB 限制，沒有提高下載上限或最低相容版。Kit 自有文字依 `.gitattributes` 正規為 LF 後重凍結；已逐檔核對 staged canonical bytes、工作樹及來源摘要一致，保留上游二進位原位元組。
 
-升版檢查發現原登錄的四個 1.9.0 身分只代表較早候選，沒有包含正式發行的四種 profile。新回歸在修正前四種正式身分均重現「not a reviewed predecessor」，修正後均通過。正式附件從 GitHub tag `943d249d86a5f10ca38e7da07ade691decdc1b2d` 下載並核對 API digest；只追加其精確 variant，保留原 74 條登錄與舊候選。未知或被修改的 Skill 摘要仍拒絕，沒有將本輪未公開的 c189 1.9.0 候選標成正式版本。最小來源 fixture 與 provenance 位於 `test/fixtures/formal-workflow-kit-1.9.0/`。
+升版檢查發現原登錄的四個 1.9.0 身分只代表較早候選，沒有包含正式發行的四種 profile。新回歸在修正前四種正式身分均重現「not a reviewed predecessor」，修正後均通過。正式附件從 GitHub tag `943d249d86a5f10ca38e7da07ade691decdc1b2d` 下載並核對 API digest；只追加其精確 variant，保留原 74 條登錄與舊候選。未知或被修改的 Skill 摘要仍拒絕，沒有將本輪未公開的 c189 1.9.0 候選標成正式版本。當時的最小來源 fixture 與 provenance 已隨 WorkflowKit 3.0 精簡而移除；這份記錄保留其驗證結果。
 
 ## GitlabWorkSpace 整合證據
 

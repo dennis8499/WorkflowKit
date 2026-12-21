@@ -1,4 +1,4 @@
-"""Bundled and external BMAD ownership across install, update, and rollback."""
+"""Bundled and external BMAD ownership across install, rerun, and rollback."""
 from __future__ import annotations
 
 import importlib.util
@@ -14,14 +14,12 @@ import unittest
 import zipfile
 
 import workflow_kit_installer_test as harness
-from predecessors import fixtures
 
 ROOT = harness.ROOT
 spec = importlib.util.spec_from_file_location("bmad_workflow_installer", harness.INSTALLER)
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 EXTERNAL_SKILLS = tuple(name for name in harness.SKILLS if not installer.bmad_skill_name(name))
-
 
 def bmad_bytes(root):
     result = {}
@@ -32,7 +30,6 @@ def bmad_bytes(root):
         if installer.external_bmad_path(relative) or relative == "_bmad-output" or relative.startswith("_bmad-output/"):
             result[relative] = path.read_bytes()
     return result
-
 
 class BmadWorkflowKitTests(unittest.TestCase):
     execute = harness.WorkflowKitInstallerTests.execute
@@ -191,7 +188,7 @@ class BmadWorkflowKitTests(unittest.TestCase):
         self.assertEqual(0, repeated.returncode, unchanged)
         self.assertEqual("unchanged", unchanged["status"])
 
-    def test_bundle_defaults_config_render_and_user_state_survive_upgrade_and_rollback(self):
+    def test_bundle_defaults_config_render_and_user_state_survive_rerun_and_rollback(self):
         for profile in ("group", "repository"):
             with self.subTest(profile=profile):
                 root = self.target("服務 A Project " + profile, repository=profile == "repository")
@@ -290,48 +287,6 @@ class BmadWorkflowKitTests(unittest.TestCase):
                 self.assertIn("bundled", json.loads((root / harness.MARKER).read_text(encoding="utf-8"))["bmadMode"])
                 self.assertEqual(before, target.read_bytes())
 
-    def test_external_bmad_from_1_1_baselines_remains_byte_identical_after_upgrade(self):
-        runner = ROOT / "test/release/frozen_installer_runner.py"
-        for version in ("1.1.0", "1.1.1"):
-            with self.subTest(version=version):
-                root = self.target("legacy " + version)
-                self.write_external(root)
-                before = bmad_bytes(root)
-                old_archive = fixtures.historical(version, "workflow-kit.tar.xz")
-                old_installer = fixtures.historical(version, "installer.py")
-                command = [
-                    sys.executable, "-X", "utf8", "-B", str(runner), str(old_installer),
-                    "install", str(old_archive), str(root), version, "bundled", "--format", "tar.xz",
-                    "--entry-root", "workflow-kit",
-                    "--archive-sha256", installer.digest(old_archive.read_bytes()), "--profile", "group",
-                ]
-                legacy = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
-                self.assertEqual(0, legacy.returncode, legacy.stderr or legacy.stdout)
-                result, updated = self.apply(root, "group")
-                self.assertEqual(0, result.returncode, result.stderr or result.stdout)
-                self.assertEqual("external", updated["bmadMode"])
-                self.assert_external_mode(root, updated["transaction"])
-                self.assertEqual(before, bmad_bytes(root))
-
-    def test_1_1_baseline_without_external_bmad_upgrades_to_the_bundle(self):
-        version = "1.1.1"
-        root = self.target("upgrade default bundle")
-        old_archive = fixtures.historical(version, "workflow-kit.tar.xz")
-        old_installer = fixtures.historical(version, "installer.py")
-        command = [
-            sys.executable, "-X", "utf8", "-B", str(ROOT / "test/release/frozen_installer_runner.py"),
-            str(old_installer), "install", str(old_archive), str(root), version, "bundled", "--format", "tar.xz",
-            "--entry-root", "workflow-kit", "--archive-sha256", installer.digest(old_archive.read_bytes()),
-            "--profile", "group",
-        ]
-        legacy = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
-        self.assertEqual(0, legacy.returncode, legacy.stderr or legacy.stdout)
-        result, updated = self.apply(root, "group")
-        self.assertEqual(0, result.returncode, result.stderr or result.stdout)
-        self.assertEqual("bundled", updated["bmadMode"])
-        self.assertTrue((root / "_bmad/config.toml").is_file())
-        self.assertEqual(len(harness.SKILLS), updated["skills"])
-
     def test_transaction_paths_allow_only_owned_bundled_runtime_and_skills(self):
         profile = installer.PROFILE_MANIFESTS["group"]
         bundled = {
@@ -387,7 +342,6 @@ class BmadWorkflowKitTests(unittest.TestCase):
         self.assertIn("FIRST STEP", rendered)
         self.assertTrue((root / "_bmad/render/bmad-build").is_dir())
         self.assertEqual("installed", harness.WorkflowKitInstallerTests.status(self, root)["status"])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

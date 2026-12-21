@@ -199,8 +199,13 @@ def bundled_bmad_command(install_root: Path, command: list[str], temporary: Path
         return command, {}
     _check_plain_parents(wheelhouse)
     environment = {"PYTHONUTF8": "1"}
-    # Win32 reserves room for new directory names below TEMP.
-    if os.name == "nt" and len(str(temporary).encode("utf-16-le", errors="surrogatepass")) // 2 >= 248:
+    # uv nests script environments several directories below TEMP. Include a
+    # representative installed wheel file in the MAX_PATH check; checking only
+    # TEMP misses paths that are short enough here but too long for uv's venv.
+    uv_environment_suffix = (r"\.tmp123456\environments-v2\render-skill-" + "0" * 32
+                             + r"\Lib\site-packages\jinja2\environment.py")
+    temporary_length = len(str(temporary).encode("utf-16-le", errors="surrogatepass")) // 2
+    if os.name == "nt" and temporary_length + len(uv_environment_suffix) >= 248:
         if any(option not in {"--no-cache", "--no-cache-dir", "-n"} for option in command[2:script_index]):
             raise ValueError("Use a short --runtime-root to run BMAD with additional uv options on Windows.")
         # uv can hang while creating script environments beneath a deep Windows TEMP.

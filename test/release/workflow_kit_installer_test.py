@@ -104,13 +104,8 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         if not ARCHIVE.is_file() or not RELEASE_ZIP.is_file():
             raise AssertionError("Build the workflow kit before running release tests.")
 
-    def execute(self, *args: object, env: dict[str, str] | None = None,
-                legacy_installer: Path | None = None) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
-        command = [sys.executable, "-X", "utf8", "-B"]
-        if legacy_installer is not None:
-            command.extend((str(Path(__file__).with_name("frozen_installer_runner.py")), str(legacy_installer)))
-        else:
-            command.append(str(INSTALLER))
+    def execute(self, *args: object, env: dict[str, str] | None = None) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+        command = [sys.executable, "-X", "utf8", "-B", str(INSTALLER)]
         command.extend(map(str, args))
         result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env, check=False)
         output = result.stdout.strip() or result.stderr.strip()
@@ -122,11 +117,11 @@ class WorkflowKitInstallerTests(unittest.TestCase):
 
     def install(self, group: Path, *, env: dict[str, str] | None = None, archive: Path = ARCHIVE,
                 archive_format: str = "tar.xz", version: str = VERSION, source: str = "bundled",
-                profile: str = "group", legacy_installer: Path | None = None) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+                profile: str = "group") -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
         args: list[object] = ["install", archive, group, version, source, "--format", archive_format,
                               "--entry-root", "workflow-kit", "--archive-sha256", hashlib.sha256(archive.read_bytes()).hexdigest(),
                               "--profile", profile]
-        return self.execute(*args, env=env, legacy_installer=legacy_installer)
+        return self.execute(*args, env=env)
 
     def status(self, group: Path, expected_version: str = VERSION) -> dict[str, object]:
         result, data = self.execute("status", group, "--expected-version", expected_version)

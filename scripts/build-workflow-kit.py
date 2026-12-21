@@ -30,24 +30,24 @@ KIT_SKILLS = ("output-style", "wk-goal", "wk-plan", "wk-build", "wk-verify", "wk
 PINNED_SOURCES = ({'id': 'codebase-wiki',
   'repository': 'code-base-llm-wiki',
   'asset': 'codebase-llm-wiki-codex.zip',
-  'filename': 'codebase-llm-wiki-codex-0.9.0.zip',
-  'version': '0.9.0',
-  'sha256': '328f512de41ee61ff361bfeabd5aeb4e90379d3ba93365584738585250f4886c',
-  'root': 'codebase-llm-wiki-codex-0.9.0'},
+  'filename': 'codebase-llm-wiki-codex-0.9.1.zip',
+  'version': '0.9.1',
+  'sha256': 'e5027406a0b77958f758719be2f5f115578c92dca20e4a8361577bdc7b141e42',
+  'root': 'codebase-llm-wiki-codex-0.9.1'},
  {'id': 'merge-reviewer',
   'repository': 'MergeReviewer',
-  'asset': 'merge-reviewer-0.29.0.zip',
-  'filename': 'merge-reviewer-0.29.0.zip',
-  'version': '0.29.0',
-  'sha256': '09c7155755daa8fc10a7492734c56cb0741dc7faf23a0c108d960245c6f21096'},
+  'asset': 'merge-reviewer-0.29.1.zip',
+  'filename': 'merge-reviewer-0.29.1.zip',
+  'version': '0.29.1',
+  'sha256': 'c31e8c09555ea917287cd4c18ef2aff604da91c8bfa2a4bb86b1b80500229cd5'},
  {'id': 'release-reviewer',
   'repository': 'ReleaseReviewer',
-  'asset': 'release-reviewer-0.15.0.zip',
-  'filename': 'release-reviewer-0.15.0.zip',
-  'version': '0.15.0',
-  'sha256': '9d8c3ef7479575b717f6aade63b97caa135db324a722ba6a888d1c3eeed7f743',
+  'asset': 'release-reviewer-0.15.1.zip',
+  'filename': 'release-reviewer-0.15.1.zip',
+  'version': '0.15.1',
+  'sha256': 'c5a0f3cac9deab7c46f9dc220c445887875bed24c8c739a7c87eb90ba7b91d93',
   'minimum_version': '0.12.0',
-  'payload_sha256': 'a9e313f11b01737f7d74e3f03f3201bbfbbe3e6ed2d91364277f43479bbab489'},
+  'payload_sha256': '852cf39ca96c8eeb13aab629baf3f1caf14e6b530a209fad1c12cb92dfbd3e40'},
  {'id': 'bmad-method',
   'repository': 'bmad-code-org/BMAD-METHOD',
   'asset': 'bmad-method-7.2.1-codex.zip',
@@ -199,19 +199,9 @@ def atomic_write(target: Path, content: bytes) -> None:
 
 
 def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
-    """Render current and reviewed predecessor hashes into the shipped installer."""
+    """Render current package hashes into the shipped installer."""
     import ast
     import pprint
-    trusted_path = PROFILE / "trusted-predecessors.json"
-    if trusted_path.is_symlink() or not trusted_path.is_file():
-        raise ValueError("Trusted predecessor metadata is missing or unsafe.")
-    trusted = json.loads(trusted_path.read_text(encoding="utf-8"))
-    if trusted.get("schema") != "gitlab-workspace-kit-predecessors/v1":
-        raise ValueError("Unknown trusted predecessor metadata schema.")
-    for update in trusted["local_updates"]:
-        if digest(json.dumps(update["files"], ensure_ascii=False, sort_keys=True,
-                             separators=(",", ":")).encode("utf-8")) != update["payload_sha256"]:
-            raise ValueError("Reviewed local update hashes changed.")
     values = {
         "VERSION": KIT_VERSION,
         "UPSTREAM": {item["id"]: {**manifest["upstream"][item["id"]], "root": item.get("root", "")} for item in PINNED_SOURCES},
@@ -228,7 +218,6 @@ def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
         "CURRENT_PAYLOAD_SHA256": manifest["payloadSha256"],
         "CURRENT_SKILL_FILES": {p: h for p, h in manifest["files"].items()
                                 if p.startswith(".agents/skills/") and not p.startswith(".agents/skills/codebase-wiki/")},
-        "TRUSTED_PREDECESSORS": trusted,
         "PROFILE_MANIFESTS": manifest["profiles"],
         "WIKI_INSTALLED_VERSION_SHA256": manifest["wikiInstalledVersionSha256"],
         "KIT_EXTENSION_FILES": {p: h for p, h in manifest["files"].items()
@@ -242,25 +231,16 @@ def render_installer(manifest: dict, payload_files: dict[str, bytes]) -> bytes:
     source = installer.read_text(encoding="utf-8")
     lines = source.splitlines(keepends=True)
     edits = []
+    updated = set()
     for node in ast.parse(source).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
             if name in values:
-                # Keep the growing trust catalog as Python literals so offline
-                # status exporters can inspect it without executing the installer.
-                # One record per line avoids indentation overhead for each file.
                 formatted = pprint.pformat(values[name], width=110, sort_dicts=True)
-                if name == "TRUSTED_PREDECESSORS":
-                    parts = []
-                    for key, value in sorted(values[name].items()):
-                        if isinstance(value, list):
-                            parts.append(f"    {key!r}: [\n" + "".join(f"        {item!r},\n" for item in value) + "    ],\n")
-                        else:
-                            parts.append(f"    {key!r}: {value!r},\n")
-                    formatted = "{\n" + "".join(parts) + "}"
                 edits.append((node.lineno - 1, node.end_lineno,
                               name + " = " + formatted + "\n"))
-    if len(edits) != len(values):
+                updated.add(name)
+    if updated != set(values):
         raise ValueError("Installer metadata assignments changed.")
     for start, end, replacement in reversed(edits):
         lines[start:end] = [replacement]
