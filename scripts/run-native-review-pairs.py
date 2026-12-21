@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]

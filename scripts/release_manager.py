@@ -20,7 +20,6 @@ import os
 from pathlib import Path, PurePosixPath
 import pprint
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -763,6 +762,58 @@ class Runner:
         # The delivery record also covers releases that were verified in a previous run.
         return {name: snapshot['sources'][SPECS[name]['tool']]['commit'] for name in sorted(WORKSPACE_UPSTREAMS)}
 
+    def sync_workspace_workflowkit_target(self):
+        kit = self.spec('WorkflowKit')
+        if not kit['selected']:
+            return
+        descriptor_path = self.directory / 'downloads' / 'WorkflowKit' / 'release.json'
+        verification_path = self.directory / 'verification' / 'WorkflowKit.json'
+        try:
+            descriptor_bytes = descriptor_path.read_bytes()
+            descriptor = json.loads(descriptor_bytes.decode('utf-8'))
+            verification = json.loads(verification_path.read_text(encoding='utf-8'))
+            release_sha = self.journal.state['repositories']['WorkflowKit']['releaseSha']
+        except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError) as error:
+            raise ReleaseError('Verified WorkflowKit release descriptor is unavailable') from error
+        assets = verification.get('assets')
+        record = None
+        if isinstance(assets, list):
+            record = next((item for item in assets
+                           if isinstance(item, dict) and item.get('name') == 'release.json'), None)
+        if (descriptor.get('schema') != 'workflowkit-release/v1'
+                or descriptor.get('version') != kit['targetVersion']
+                or verification.get('sourceSha') != release_sha
+                or not record or record.get('bytes') != len(descriptor_bytes)
+                or record.get('sha256') != digest(descriptor_bytes)):
+            raise ReleaseError('Verified WorkflowKit release descriptor differs from the planned release')
+
+        target_path = self.tree('GitlabWorkSpace') / 'release-target.json'
+        workspace = self.tree('GitlabWorkSpace')
+        try:
+            target = json.loads(target_path.read_text(encoding='utf-8'))
+            workflow_kit = target['workflowKit']
+            baseline_target = json.loads(git(workspace, 'show',
+                self.spec('GitlabWorkSpace')['candidate'] + ':release-target.json'))
+            previous_version = baseline_target['workflowKit']['version']
+            if (target.get('schema') != 'gitlab-workspace/release-target/v1'
+                    or not isinstance(workflow_kit, dict) or not isinstance(previous_version, str)):
+                raise ValueError('invalid release target')
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise ReleaseError('GitlabWorkSpace release target has no valid WorkflowKit pin') from error
+        workflow_kit['version'] = kit['targetVersion']
+        workflow_kit['descriptorSha256'] = digest(descriptor_bytes)
+        atomic_write(target_path, encoded(target))
+        current_release = self.spec('GitlabWorkSpace')['targetVersion']
+        documentation = [workspace / 'README.md', workspace / 'CONTRIBUTING.md',
+                         workspace / 'docs/user-guide.md',
+                         workspace / 'docs/releases' / ('v' + current_release + '.md')]
+        for path in documentation:
+            if path.is_file():
+                text = path.read_text(encoding='utf-8')
+                updated = text.replace(previous_version, kit['targetVersion'])
+                if updated != text:
+                    atomic_write(path, updated.encode('utf-8'))
+
     @staticmethod
     def require_candidate_ancestor(source, name, candidate, formal_sha):
         if not re.fullmatch(r'[0-9a-f]{40}', candidate) or not re.fullmatch(r'[0-9a-f]{40}', formal_sha):
@@ -810,6 +861,8 @@ class Runner:
         if name == 'WorkflowKit':
             dependencies = self.sync_workflowkit()
             self.command(name, 'assemble-kit', [sys.executable, '-X', 'utf8', '-B', 'scripts/build-workflow-kit.py', '--sync-installer'])
+        elif name == 'GitlabWorkSpace':
+            self.sync_workspace_workflowkit_target()
         notes = {'schema': SCHEMA, 'runId': self.plan['id'], 'repository': name, 'targetVersion': row['targetVersion'],
                  'candidate': row['candidate'], 'previousTag': row['baselineTag'],
                  'dependencies': dependencies}

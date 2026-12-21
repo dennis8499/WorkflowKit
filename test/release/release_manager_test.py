@@ -48,7 +48,13 @@ class GitFixture(unittest.TestCase):
                 path.write_bytes(release.encoded(manifest))
                 (root / 'package-lock.json').write_bytes(release.encoded({**manifest, 'packages': {'': manifest}}))
                 (root / 'release-target.json').write_bytes(release.encoded(
-                    {'schema': 'gitlab-workspace/release-target/v1', 'version': '1.0.1'}))
+                    {'schema': 'gitlab-workspace/release-target/v1', 'version': '1.0.1',
+                     'workflowKit': {'version': '1.0.0', 'descriptorSha256': '0' * 64}}))
+                (root / 'README.md').write_text('WorkflowKit 1.0.0\n', encoding='utf-8')
+                (root / 'CONTRIBUTING.md').write_text('Pinned WorkflowKit 1.0.0 release.\n', encoding='utf-8')
+                (root / 'docs/releases').mkdir(parents=True)
+                (root / 'docs/user-guide.md').write_text('Supports WorkflowKit 1.0.0.\n', encoding='utf-8')
+                (root / 'docs/releases/v1.0.1.md').write_text('Release uses WorkflowKit 1.0.0.\n', encoding='utf-8')
                 (root / 'resources').mkdir()
                 (root / 'resources/workflow-kit-status.py').write_bytes(b'# Pinned helper\n')
                 (root / 'resources/workflow-kit-status.json').write_bytes(b'{"versions": ["1.0.0"]}\n')
@@ -675,13 +681,48 @@ class ResumeTests(GitFixture):
         journal = release.Journal(self.root / 'evidence', plan=plan)
         runner = release.Runner(journal, api)
         runner.checkout('GitlabWorkSpace')
+        descriptor = release.encoded({'schema': 'workflowkit-release/v1', 'version': '1.0.1'})
+        kit_sha = 'a' * 40
+        journal.repo('WorkflowKit', releaseSha=kit_sha)
+        download = journal.directory / 'downloads' / 'WorkflowKit'
+        download.mkdir(parents=True)
+        (download / 'release.json').write_bytes(descriptor)
+        release.atomic_write(journal.directory / 'verification' / 'WorkflowKit.json', release.encoded({
+            'sourceSha': kit_sha,
+            'assets': [{'name': 'release.json', 'bytes': len(descriptor), 'sha256': release.digest(descriptor)}],
+        }))
         runner.prepare('GitlabWorkSpace')
         extension = runner.tree('GitlabWorkSpace')
         for filename in ('workflow-kit-status.py', 'workflow-kit-status.json'):
             relative = Path('resources') / filename
             self.assertEqual((self.workspace / 'GitlabWorkSpace' / relative).read_bytes(),
                              (extension / relative).read_bytes())
+        target = json.loads((extension / 'release-target.json').read_text(encoding='utf-8'))
+        self.assertEqual('1.0.1', target['workflowKit']['version'])
+        self.assertEqual(release.digest(descriptor), target['workflowKit']['descriptorSha256'])
+        for relative in ('README.md', 'CONTRIBUTING.md', 'docs/user-guide.md', 'docs/releases/v1.0.1.md'):
+            content = (extension / relative).read_text(encoding='utf-8')
+            self.assertIn('1.0.1', content)
+            self.assertNotIn('1.0.0', content)
         self.assertFalse(runner.tree('WorkflowKit').exists())
+
+    def test_extension_preparation_rejects_unverified_workflowkit_descriptor(self):
+        plan, api = self.plan(changed=('WorkflowKit', 'GitlabWorkSpace'))
+        journal = release.Journal(self.root / 'evidence', plan=plan)
+        runner = release.Runner(journal, api)
+        runner.checkout('GitlabWorkSpace')
+        descriptor = release.encoded({'schema': 'workflowkit-release/v1', 'version': '1.0.0'})
+        kit_sha = 'a' * 40
+        journal.repo('WorkflowKit', releaseSha=kit_sha)
+        download = journal.directory / 'downloads' / 'WorkflowKit'
+        download.mkdir(parents=True)
+        (download / 'release.json').write_bytes(descriptor)
+        release.atomic_write(journal.directory / 'verification' / 'WorkflowKit.json', release.encoded({
+            'sourceSha': kit_sha,
+            'assets': [{'name': 'release.json', 'bytes': len(descriptor), 'sha256': release.digest(descriptor)}],
+        }))
+        with self.assertRaisesRegex(release.ReleaseError, 'differs from the planned release'):
+            runner.prepare('GitlabWorkSpace')
 
     def test_wiki_preparation_refreshes_only_metadata_and_keeps_notes_external(self):
         plan, api = self.plan(changed=('code-base-llm-wiki',))

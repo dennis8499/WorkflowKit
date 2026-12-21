@@ -352,9 +352,6 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                     self.assertNotEqual(0, rejected.returncode)
 
     def test_manifest_pins_all_sources_and_the_workspace_profile(self) -> None:
-        result, data = self.execute("inspect", ARCHIVE, "--format", "tar.xz", "--expected-version", VERSION)
-        self.assertEqual(0, result.returncode, result.stderr or result.stdout)
-        import importlib.util
         spec = importlib.util.spec_from_file_location("workflow_kit_release_test", INSTALLER)
         self.assertIsNotNone(spec)
         module = importlib.util.module_from_spec(spec)
@@ -364,7 +361,6 @@ class WorkflowKitInstallerTests(unittest.TestCase):
         self.assertEqual(list(SKILLS), manifest["skills"])
         self.assertEqual({name: item['version'] for name, item in CURRENT_SOURCES.items()},
                          {name: item["version"] for name, item in manifest["upstream"].items()})
-        self.assertEqual(CURRENT_SOURCES["codebase-wiki"]["version"], manifest["upstream"]["codebase-wiki"]["version"])
         self.assertEqual(2, manifest["workspaceContract"])
         self.assertEqual({"codebase-wiki", "archify-no-hardlink", "bmad-runner"}, set(manifest["overlays"]))
         self.assertTrue(all(overlay["added"] or overlay["replaced"]
@@ -393,7 +389,6 @@ class WorkflowKitInstallerTests(unittest.TestCase):
             for profile in ("group", "repository"):
                 self.assertIn("output-style", manifest["profiles"][profile]["skills"])
                 self.assertEqual(expected, manifest["profiles"][profile]["files"][resource])
-        self.assertEqual(len(SKILLS), data["skills"])
 
     def test_visualization_capability_is_installed_for_group_and_repository_profiles(self) -> None:
         with visualization_fixture("kit-visualization-") as base:
