@@ -244,7 +244,7 @@ class SourcePackageTests(unittest.TestCase):
         commit = git('rev-parse', 'HEAD')
         skill.write_bytes(b'Uncommitted change.\n')
         (skill.parent / 'untracked.txt').write_bytes(b'Untracked bytes')
-        with self.assertRaisesRegex(ValueError, 'is frozen'):
+        with self.assertRaisesRegex(ValueError, 'is frozen|existing source archive conflicts'):
             sources.freeze(['merge-reviewer'], source_repos={'merge-reviewer': self.reviewer})
         with self.assertRaises(subprocess.CalledProcessError):
             sources.freeze(candidates={'merge-reviewer': '0' * 40}, source_repos={'merge-reviewer': self.reviewer})

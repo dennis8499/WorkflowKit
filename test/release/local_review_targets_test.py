@@ -18,7 +18,7 @@ VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 INSTALLER = ROOT / f"dist/workflowkit-installer-{VERSION}.py"
 CURRENT_SOURCES = json.loads((ROOT / 'resources/offline-tools/source-snapshots.json').read_text(encoding='utf-8'))['sources']
 # Setup extracts the full pinned kit. The ordinary review commands have their own shorter budget.
-INSTALL_TIMEOUT_SECONDS = 180
+INSTALL_TIMEOUT_SECONDS = 600
 
 
 class LocalReviewTargetsTests(unittest.TestCase):

@@ -425,7 +425,7 @@
       "version": "7.2.1"
     },
     "codebase-wiki": {
-      "archiveSha256": "e5027406a0b77958f758719be2f5f115578c92dca20e4a8361577bdc7b141e42",
+      "archiveSha256": "a1ac0480e08bccdff21e9eb65b3c906313abad27c21d199730fa54060b900a53",
       "commit": "13d273fa360ca817f46448138ad6e5c377ca5cb6",
       "dirty": false,
       "entryRoot": "codebase-llm-wiki-codex-0.9.1",
@@ -730,12 +730,12 @@
         "VERSION": "179a5390966e85c2071a87c1b31de13df67460665196f6529f8c4986842f81e5"
       },
       "repository": "code-base-llm-wiki",
-      "sourceKind": "local-snapshot",
+      "sourceKind": "official-release",
       "treeSha256": "aa905cee0a913134748e4d9e22c9d666e53be152d6791a9c3283314f3da0992f",
       "version": "0.9.1"
     },
     "merge-reviewer": {
-      "archiveSha256": "c31e8c09555ea917287cd4c18ef2aff604da91c8bfa2a4bb86b1b80500229cd5",
+      "archiveSha256": "710acb03611d5241c7f825c0d4acfa776d96f83be482517450c8558394d3177a",
       "commit": "3e590fc88e5ee1a9e7ca461077a121c226eef46c",
       "dirty": false,
       "entryRoot": "merge-reviewer",
@@ -801,12 +801,12 @@
         "scripts/workspace_report.py": "49e6a828b29f6d5277f146975cf50fb032269d3c33d3ed5deb636d379d846d60"
       },
       "repository": "MergeReviewer",
-      "sourceKind": "local-snapshot",
+      "sourceKind": "official-release",
       "treeSha256": "4e5a87a17586b467429629798fae488dbc8ce82c8b468eb1af0c19ec1140cd2f",
       "version": "0.29.1"
     },
     "release-reviewer": {
-      "archiveSha256": "c5a0f3cac9deab7c46f9dc220c445887875bed24c8c739a7c87eb90ba7b91d93",
+      "archiveSha256": "ef7d3bfd3cda0a3555c57258087f406436b59edf42efeb4527456ec837af9e5c",
       "commit": "5949a21afa985b776d9217170e41ee1c4bea91a3",
       "dirty": false,
       "entryRoot": "release-reviewer",
@@ -858,7 +858,7 @@
       },
       "payloadSha256": "852cf39ca96c8eeb13aab629baf3f1caf14e6b530a209fad1c12cb92dfbd3e40",
       "repository": "ReleaseReviewer",
-      "sourceKind": "local-snapshot",
+      "sourceKind": "official-release",
       "treeSha256": "d4b09c22c0541e9f1f07e580fa66cf59979d04d527eda9890464557a3c2b21b6",
       "version": "0.15.1"
     }
