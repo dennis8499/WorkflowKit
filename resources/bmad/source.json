@@ -1,8 +1,8 @@
 {
   "codexArchive": "bmad-method-7.2.1-codex.zip",
-  "codexArchiveSha256": "043b645aa2d42ee27ed8c0e480b245785404a2ed555a3a25eb7f3d34d1c180fc",
+  "codexArchiveSha256": "27efe76a70b5237edecb08ab70c980eea398cdead901ba4341b3cf68ec1db2ae",
   "codexFileCount": 374,
-  "codexTreeSha256": "a34841b4cdc173b0859f387614e25cfca41892da0de5e1cfeefc3c8c63bbf66a",
+  "codexTreeSha256": "907bb3253dd0d7f0a4e83a09252f354dbf3846fcb89e68509c488f33fb5c857e",
   "commit": "5b9138e610fb5f9d16e302b4be3f5f031f440864",
   "dependencyWheels": {
     "jinja2-3.1.6-py3-none-any.whl": {
@@ -15,10 +15,10 @@
       "sourceSha256": "722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698",
       "wheelSha256": "3216189a34a734835937300bb1ed0c7f0da925cc32c1dc8c1398001c9caf177a"
     },
-    "pyyaml-6.0.4-py3-none-any.whl": {
-      "source": "pyyaml-6.0.4.tar.gz",
-      "sourceSha256": "e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a",
-      "wheelSha256": "e1a4a61979b7b273d3caf91a1969a5435360b8346ded15d20708b1859f1ccf58"
+    "pyyaml-6.0.5-py3-none-any.whl": {
+      "source": "pyyaml-6.0.5.tar.gz",
+      "sourceSha256": "0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4",
+      "wheelSha256": "457b3ea3d6a57cf9db436c2cbac1a5aabd40d21e8cf4cee795638bdda0a17c04"
     }
   },
   "documentationUrl": "https://github.com/bmad-code-org/BMAD-METHOD/blob/v7.2.1/docs/start/install-bmad.md",

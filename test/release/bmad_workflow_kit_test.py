@@ -108,7 +108,7 @@ class BmadWorkflowKitTests(unittest.TestCase):
             manifest = json.loads(archive.read("workflow-kit/manifest.json"))
             wheels = metadata["dependencyWheels"]
             self.assertEqual({"jinja2-3.1.6-py3-none-any.whl", "markupsafe-3.0.3-py3-none-any.whl",
-                              "pyyaml-6.0.4-py3-none-any.whl"}, set(wheels))
+                              "pyyaml-6.0.5-py3-none-any.whl"}, set(wheels))
             for name, wheel in wheels.items():
                 path = f"_bmad/_workflowkit_wheels/{name}"
                 self.assertEqual(wheel["wheelSha256"], installer.digest(archive.read(f"workflow-kit/payload/{path}")))
@@ -123,6 +123,35 @@ class BmadWorkflowKitTests(unittest.TestCase):
             external = manifest["profiles"][profile]["variants"]["external"]
             self.assertNotIn("bmad-workflow", external["capabilities"])
             self.assertFalse(any(installer.external_bmad_path(name) for name in external["files"]))
+
+    def test_bundled_spec_lint_bounds_base60_yaml_in_frontmatter(self):
+        root = self.target("base60 frontmatter")
+        installed, data = self.apply(root, "group")
+        self.assertEqual(0, installed.returncode, data)
+        runner = root / ".agents/gitlab-workspace-kit/run.py"
+        script = root / ".agents/skills/bmod-method/scripts/spec_lint.py"
+        uv = shutil.which("uv")
+        self.assertIsNotNone(uv, "Release CI installs the pinned uv runtime.")
+        environment = {**os.environ, "UV_OFFLINE": "1"}
+        valid = self.base / "valid-spec.md"
+        valid.write_text("---\nid: 42\n---\n# Valid specification\n", encoding="utf-8")
+        normal = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
+             str(script), str(valid)],
+            cwd=root, env=environment, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(0, normal.returncode, normal.stderr or normal.stdout)
+
+        malicious = self.base / "base60-spec.md"
+        malicious.write_text("---\nid: !!int " + ":".join(["1"] * 1001) + "\n---\n# Specification\n",
+                             encoding="utf-8")
+        bounded = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", str(runner), "--", uv, "run", "--no-cache",
+             str(script), str(malicious)],
+            cwd=root, env=environment, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(1, bounded.returncode, bounded.stdout or bounded.stderr)
+        self.assertIn("invalid YAML frontmatter", bounded.stderr)
 
     def test_external_v7_skills_are_detected_before_runtime_setup(self):
         for name in ("bmad", "bmod-method"):

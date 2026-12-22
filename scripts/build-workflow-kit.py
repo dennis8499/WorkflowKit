@@ -53,7 +53,7 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'asset': 'bmad-method-7.2.1-codex.zip',
   'filename': 'bmad-method-7.2.1-codex.zip',
   'version': '7.2.1',
-  'sha256': '043b645aa2d42ee27ed8c0e480b245785404a2ed555a3a25eb7f3d34d1c180fc',
+  'sha256': '27efe76a70b5237edecb08ab70c980eea398cdead901ba4341b3cf68ec1db2ae',
   'root': 'bmad-method-7.2.1-codex'})
 
 

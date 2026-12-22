@@ -34,9 +34,9 @@
   "schema": "GitLabWorkspaceSourceSnapshots/v1",
   "sources": {
     "bmad-method": {
-      "archiveSha256": "043b645aa2d42ee27ed8c0e480b245785404a2ed555a3a25eb7f3d34d1c180fc",
+      "archiveSha256": "27efe76a70b5237edecb08ab70c980eea398cdead901ba4341b3cf68ec1db2ae",
       "commit": "5b9138e610fb5f9d16e302b4be3f5f031f440864",
-      "dependencyWheelsSha256": "733373c91443e57af684ea294db1bff480108c0ee85a64e0bf027951e1dcc383",
+      "dependencyWheelsSha256": "210c14072f8d75bb768d1f3752b7280503799fbd69beb6e09bfc2ce90b75894f",
       "dirty": false,
       "entryRoot": "bmad-method-7.2.1-codex",
       "filename": "bmad-method-7.2.1-codex.zip",
@@ -397,7 +397,7 @@
         "_bmad/_licenses/TRADEMARK.md": "a0faa2e51f1e3434731239dbaf447a8a67d02c21d70e393d05fd8d35a8cb0648",
         "_bmad/_workflowkit_wheels/jinja2-3.1.6-py3-none-any.whl": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
         "_bmad/_workflowkit_wheels/markupsafe-3.0.3-py3-none-any.whl": "3216189a34a734835937300bb1ed0c7f0da925cc32c1dc8c1398001c9caf177a",
-        "_bmad/_workflowkit_wheels/pyyaml-6.0.4-py3-none-any.whl": "e1a4a61979b7b273d3caf91a1969a5435360b8346ded15d20708b1859f1ccf58",
+        "_bmad/_workflowkit_wheels/pyyaml-6.0.5-py3-none-any.whl": "457b3ea3d6a57cf9db436c2cbac1a5aabd40d21e8cf4cee795638bdda0a17c04",
         "_bmad/config.toml": "5b1ba8bcb71725d4f2e4c5331f39502bfa944e4e2f0c9f34b194685c7ea29d9b",
         "_bmad/custom/.gitignore": "973b03a33f142c22cf9b65be285bebadd85790b6b55be04637d2f8c716f58fab",
         "_bmad/method/scripts/frontmatter.py": "db85dee4a7715ad5b6a672a44e7124b6b26458f8a43bd131f0efac8e2f5bcf0a",
@@ -421,7 +421,7 @@
       "sourceArchiveSha256": "2f07864ef8deac1dcd1a7366aab018a4dd38c6d247f82624fdc3c7feb3c1d7f9",
       "sourceKind": "official-cli-snapshot",
       "sourceTreeSha256": "c72d95bd84e5e138b89ce307222e4b3fcab8c1a03a381742166b97b575be75a8",
-      "treeSha256": "a34841b4cdc173b0859f387614e25cfca41892da0de5e1cfeefc3c8c63bbf66a",
+      "treeSha256": "907bb3253dd0d7f0a4e83a09252f354dbf3846fcb89e68509c488f33fb5c857e",
       "version": "7.2.1"
     },
     "codebase-wiki": {

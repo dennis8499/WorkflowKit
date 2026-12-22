@@ -30,8 +30,8 @@ METADATA_FILE = ROOT / "resources" / "bmad" / "source.json"
 SOURCE_PREFIX = f"BMAD-METHOD-{VERSION}/"
 PAYLOAD_PREFIX = f"bmad-method-{VERSION}-codex/"
 DEPENDENCIES = (
-    ("pyyaml", "6.0.4", "pyyaml-6.0.4.tar.gz",
-     "e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a", "lib", {"yaml", "_yaml"}),
+    ("pyyaml", "6.0.5", "pyyaml-6.0.5.tar.gz",
+     "0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4", "lib", {"yaml", "_yaml"}),
     ("jinja2", "3.1.6", "jinja2-3.1.6-py3-none-any.whl",
      "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", "", set()),
     ("markupsafe", "3.0.3", "markupsafe-3.0.3.tar.gz",
