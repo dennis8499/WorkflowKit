@@ -735,14 +735,14 @@
       "version": "0.9.1"
     },
     "merge-reviewer": {
-      "archiveSha256": "710acb03611d5241c7f825c0d4acfa776d96f83be482517450c8558394d3177a",
-      "commit": "3e590fc88e5ee1a9e7ca461077a121c226eef46c",
+      "archiveSha256": "b444d24f63dfbc5ecd1a9b2de758ceb4ba53c3d0343e284a07269e10b132fec9",
+      "commit": "7bd26f9ddbbf7ef346750088f8af8eaf9c3507fa",
       "dirty": false,
       "entryRoot": "merge-reviewer",
-      "filename": "merge-reviewer-0.29.1.zip",
+      "filename": "merge-reviewer-0.29.3.zip",
       "files": {
         "SKILL.md": "311ec91a4e619a0bc70a60429e7a6055202b10162d05659bab83a193ec7909c9",
-        "VERSION": "876f57e3f898964859b7c7b09f7826e8e93852fff279af93930ff017bbcc4eb0",
+        "VERSION": "aaca628b4d944d0e84ae860360b38369dd7fea7eb4b8f3cf86112095fb3173cd",
         "agents/openai.yaml": "66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104",
         "capabilities.json": "c17b181ea48c36e95f42fc51a08fcdde637e64ef8ebf6ad407dd24576a085481",
         "references/authoring.md": "0f4e831661d88df450d3b76523f67e09df352e1edc1235d5fd76bf607e23d60b",
@@ -768,7 +768,7 @@
         "scripts/git_review_context.py": "b8e4b0fa08c946533e30ce051c0236c9dd55d284d10e664f80585464d50ee2c1",
         "scripts/merge_parent_coverage.py": "6d692d41b19fed8d98c92e74c0024901155117b5e1bf254cd55275396bf028d8",
         "scripts/repair-workflow-lease-native.cs": "ca180515c08e6195ffdb94320b65621326dc8e1f1e9d08af1541548d7857c53f",
-        "scripts/report_publication.py": "39f499d19b2113790fe612986356609d8b4343d5f8b55538fdb9119d30c764a7",
+        "scripts/report_publication.py": "6718678adfb1e836086e0fc12114b985c54208d8df353f140b0456d5ae60f921",
         "scripts/report_receipt.py": "d93c2f86cbfb2689c1e73166e39ef5ff852fe42b9758b1eedef8b24bc859aa92",
         "scripts/review_author_operation.py": "5cdba1616a81e0bf6ab71088316ef6f53ce8b1e4f637de0bb09522bef9d2017e",
         "scripts/review_authoring.py": "324ae781270e71b99cd89db6a8dd42db7d7384e269dbe893021874d4c31a1d93",
@@ -779,7 +779,7 @@
         "scripts/review_dependencies.py": "2d4cfdf02388ffcdf9a186f1405bd3c733fa4ef1c90ef1eb3b7a8943a1e44f37",
         "scripts/review_diagnostics.py": "e5c48d89fe80b26f05ea0988fad12841ad16adb65c63658fd804d861fa297703",
         "scripts/review_finding.py": "b6c1f999dc5979f09465140b8d759ae254ae32756755a51cd138f03e358e8920",
-        "scripts/review_flow.py": "d37b550ea8c86db291482b16886142f9bdb5df37ba0f50c9b2cf2dced9604fda",
+        "scripts/review_flow.py": "4f522209a1cc4344e8c0abd1560320ecde11f33400560c98efc3ff217c76bc66",
         "scripts/review_hunks.py": "a676613b871e825536f040a765f9c6787d6f27e6f20b8f85d64a0b0a183e20b8",
         "scripts/review_manifest_recovery.py": "17797b2971ad310eea344ef85c36933c8773fc5e397943aecefeba28fcf17e8b",
         "scripts/review_operation_schema.py": "aff82d3277e666a1f80246e750f1d8c00610638730e252366aad326e9217fdba",
@@ -798,12 +798,12 @@
         "scripts/windows-local-lease.cs": "a6d5fc292d730bff9c7f4b36ad8a7e5eaaa43c58ce9124c636ed5b140ca1ab0b",
         "scripts/windows-local-lease.ps1": "82bab331d3fc26ef537c59bc97d1670e193ab61f0f2c20eb40989e42878dcc0f",
         "scripts/windows_local_lease.py": "7b6a8d45245044f767ca2fc04d9ebdb3855be9d0515007d78afca3ca8b8c325d",
-        "scripts/workspace_report.py": "49e6a828b29f6d5277f146975cf50fb032269d3c33d3ed5deb636d379d846d60"
+        "scripts/workspace_report.py": "20e36c9ec3dee1d119c172b950c562a724d19552d0ce5e0ec0fd8b6202f34a71"
       },
       "repository": "MergeReviewer",
       "sourceKind": "official-release",
-      "treeSha256": "4e5a87a17586b467429629798fae488dbc8ce82c8b468eb1af0c19ec1140cd2f",
-      "version": "0.29.1"
+      "treeSha256": "f66bd186485d4835a2922d727485d5072840aa2e017b9fd50da0e349b468a207",
+      "version": "0.29.3"
     },
     "release-reviewer": {
       "archiveSha256": "a0f118773395769540fcf02df57ba1f9104964f8f95043210673a953ea0448bb",
