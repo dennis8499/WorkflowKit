@@ -735,14 +735,14 @@
       "version": "0.9.1"
     },
     "merge-reviewer": {
-      "archiveSha256": "4f312a28cee3848fd50320664abdcfd665056b50d1d7f8eed1672081d9f3ece9",
-      "commit": "7bd26f9ddbbf7ef346750088f8af8eaf9c3507fa",
-      "dirty": true,
+      "archiveSha256": "b355b7793f098a30bf259389b1e43310b4f83bb075ff7a81cf21d4421a8071a3",
+      "commit": "e5fe297eaf32bec55d4c6269d093ecfa60721d5d",
+      "dirty": false,
       "entryRoot": "merge-reviewer",
-      "filename": "merge-reviewer-0.30.0.zip",
+      "filename": "merge-reviewer-0.30.1.zip",
       "files": {
         "SKILL.md": "c3c58b490d50783d8aee0049cf2cb6c2345aa3e02b2128cd333b08cecf5f9b81",
-        "VERSION": "42659901f3c792eb230cf32b2c844ae738cd6d53dd84c1b7eb434e969b472ec2",
+        "VERSION": "3b2234b65d3aa488b122baba61669c187293385c0c348b8c80a775459ccea55e",
         "agents/openai.yaml": "66e231642ecfc1a94232e894c5935b21bfcc607650c8e6413740def641cfd104",
         "capabilities.json": "33790445834cebeadbc69b9ca84ee0f8ac1a71cfaef7393b927cc25890292149",
         "references/authoring.md": "7ebf2e1b43813fdc5574397f9a0351863c9543f3137c0bc06fca2b43cde79111",
@@ -804,9 +804,9 @@
         "scripts/workspace_report.py": "a90c13055edc9b36ececf48ece32684e0be66fad91375e8c92f82b44c2a67632"
       },
       "repository": "MergeReviewer",
-      "sourceKind": "local-snapshot",
-      "treeSha256": "dd060ff18ff2b45d6bda4f673be30a50c46e4f405d12247798fcb4478becf419",
-      "version": "0.30.0"
+      "sourceKind": "official-release",
+      "treeSha256": "e822930c94f38ac5190c6bfbb7f6281cb2e4455d45e76c4a55dae39952ace655",
+      "version": "0.30.1"
     },
     "release-reviewer": {
       "archiveSha256": "a0f118773395769540fcf02df57ba1f9104964f8f95043210673a953ea0448bb",
