@@ -51,6 +51,11 @@ cannot be added after `--`. `status`, `view` and `preflight` do not prepare a
 scratch runtime; native read-only view also leaves paging metrics unchanged.
 Native `step` continues through its documented runner command and saved operation
 file because it mutates the evidence ledger. Keep its request ID/runtime fixed.
+For MergeReviewer v6, run the complete initial step file. For confirmed public
+versions it includes a separate, metered Codex CLI Web Search. Check the saved
+search and publisher page events, then cite the evidence IDs in the assessment.
+Use the installed dependency guide for file and usage lookups. Keep unresolved
+checks pending. With `no_fetch`, keep package verification local.
 
 ## Advanced launches and inspection
 

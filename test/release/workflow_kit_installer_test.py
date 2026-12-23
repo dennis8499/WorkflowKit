@@ -659,7 +659,8 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                         if bmad_mode == "bundled":
                             self.assert_installed_wiki_doctor(target)
                         self.assertNotIn('ba_verification', runner)
-                        for feature in ('verified_coverage_v5', 'compare_with', 'behavior_checks', 'structured_lockfiles'):
+                        for feature in ('verified_coverage_v5', 'verified_dependency_web_search', 'compare_with',
+                                        'behavior_checks', 'structured_lockfiles'):
                             self.assertIs(reviewer['features'][feature], True)
                         for feature in ('rollout_review', 'review_history', 'release_candidates', 'evidence_completion_guard',
                                         'published_outcome_paging', 'published_network_log_paging'):
