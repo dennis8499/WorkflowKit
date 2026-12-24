@@ -219,17 +219,105 @@ def require_workspace_release_target(root, version):
     raise ReleaseError('GitlabWorkSpace candidate must commit matching package, lockfile and release-target versions: ' + version)
 
 
-def make_plan(workspace, versions, api, *, exclude_workbench=False):
+def affects_delivery(name, path):
+    # The kit ships its root README and the extension ships its public docs.
+    # Unknown paths stay relevant even when they have no known packaging rule.
+    if name == 'WorkflowKit' and path == 'README.md':
+        return True
+    if path.startswith(('.github/workflows/', 'tests/', 'test/', 'docs/work/')):
+        return False
+    if name != 'GitlabWorkSpace' and (path.startswith('docs/') or path in ('README.md', 'CHANGELOG.md', 'ChangeLog.md')):
+        return False
+    if name == 'code-base-llm-wiki' and path.startswith('wiki/'):
+        return False
+    if name == 'WorkflowKit' and path.startswith(('validation/', 'scripts/benchmark-')):
+        return False
+    if path in ('scripts/release_ci.py', 'scripts/test_release_ci.py', 'scripts/verified_tests.py',
+                'scripts/release_manager.py', 'scripts/upstream_evidence.py', 'scripts/test.py'):
+        return False
+    return True
+
+
+def assess(workspace, name, base=None):
+    """Local advice only. Explicit --version always remains an operator decision."""
+    root = repository_path(workspace, name)
+    if not base:
+        tags = git(root, 'tag', '--merged', 'HEAD', '--list', 'v*').splitlines()
+        stable = [t for t in tags if STABLE.fullmatch(t[1:])]
+        base = max(stable, key=lambda tag: version_tuple(tag[1:]), default=None)
+    if not base:
+        return {'repository': name, 'decision': 'review', 'reason': 'no stable local baseline'}
+    if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40}', base):
+        raise ReleaseError('Expected a stable tag or full commit for --base')
+    revision = git(root, 'rev-parse', '--verify', base + '^{commit}')
+    git(root, 'merge-base', '--is-ancestor', revision, 'HEAD')
+    changed = git(root, 'diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', revision, '--', raw=True)
+    changed += git(root, 'ls-files', '--others', '--exclude-standard', '-z', raw=True)
+    paths = sorted(set(changed.decode('utf-8').split(chr(0))) - {''})
+    relevant = [path for path in paths if affects_delivery(name, path)]
+    return {'repository': name, 'base': base, 'baseSha': revision, 'changed': len(paths),
+            'decision': 'review' if relevant else 'no-release-needed', 'deliveryPaths': relevant}
+
+
+def consumer(name):
+    if name in WORKSPACE_UPSTREAMS:
+        return 'WorkflowKit'
+    if name == 'WorkflowKit':
+        return 'GitlabWorkSpace'
+    return None
+
+
+def release_order(selected):
+    groups = [sorted(selected & WORKSPACE_UPSTREAMS)]
+    return groups + [[name] for name in ('WorkflowKit', 'GitlabWorkSpace') if name in selected]
+
+
+def pin_release(api, slug, name, version):
+    """Freeze the tag and every official asset, without a sibling checkout."""
+    tag = 'v' + version
+    sha = api.tag_sha(slug, tag)
+    release = api.request('GET', f'repos/{slug}/releases/tags/{tag}')
+    if (not sha or not re.fullmatch('[0-9a-f]{40}', sha) or not release
+            or release.get('tag_name') != tag or release.get('draft') is not False
+            or release.get('prerelease') is not False):
+        raise ReleaseError(f'{name} {tag} is not a published stable release')
+    assets = release['assets']
+    hashes = {a['name']: a.get('digest') for a in assets}
+    if (len(hashes) != len(assets) or set(hashes) != expected_assets(name, version)
+            or any(not re.fullmatch(r'sha256:[a-f0-9]{64}', value or '') for value in hashes.values())):
+        raise ReleaseError('Incomplete official release digests: ' + name)
+    return {'slug': slug, 'version': version, 'sha': sha, 'assets': hashes}
+
+
+def check_workspace_compatibility(descriptor, extension_version):
+    # Match the current GitlabWorkSpace workflowKitCompatibility.ts and the
+    # profiles used by the installed extension before changing its release pin.
+    api = {key: descriptor.get(key) for key in ('workspaceContract', 'installerApi', 'statusApi')}
+    if (descriptor.get('package') != 'gitlab-workspace-kit'
+            or any(type(value) is not int for value in api.values())
+            or api != {'workspaceContract': 2, 'installerApi': 1, 'statusApi': 1}
+            or not isinstance(descriptor.get('profiles'), list)
+            or not all(profile in descriptor['profiles'] for profile in ('group', 'repository'))
+            or version_tuple(descriptor.get('minimumExtensionVersion')) > version_tuple(extension_version)):
+        raise ReleaseError('Pinned WorkflowKit is incompatible with the selected GitlabWorkSpace')
+
+
+def make_plan(workspace, versions, api, *, exclude_workbench=False, use=None):
     workspace = Path(workspace).resolve()
     if exclude_workbench and 'GitlabWorkSpace' in versions:
         raise ReleaseError('Cannot select GitlabWorkSpace with --exclude-workbench')
-    unknown = set(versions) - set(SPECS)
+    use = use or {}
+    selected = set(versions)
+    unknown = (selected | set(use)) - set(SPECS)
     if unknown:
         raise ReleaseError('Unknown repositories: ' + ', '.join(sorted(unknown)))
+    for name, version in use.items():
+        version_tuple(version)
+        if name in selected or consumer(name) not in selected:
+            raise ReleaseError(f'--use {name} requires only its consumer as a release target')
     repos = {}
-    for name, spec in SPECS.items():
-        if exclude_workbench and name == 'GitlabWorkSpace':
-            continue
+    for name in sorted(selected):
+        spec = SPECS[name]
         root = repository_path(workspace, name)
         if git(root, 'status', '--porcelain', '--untracked-files=all'):
             raise ReleaseError(f'{name} has uncommitted changes; commit the intended release candidate first')
@@ -249,29 +337,26 @@ def make_plan(workspace, versions, api, *, exclude_workbench=False):
                        'candidateTree': tree, 'remoteMain': main_sha, 'baseline': baseline,
                        'baselineTag': release['tag_name'] if release else None,
                        'changed': tree != baseline_tree, 'workflow': spec['workflow']}
-    selected = {name for name, row in repos.items() if row['changed']}
-    if selected & WORKSPACE_UPSTREAMS:
-        selected.add('WorkflowKit')
-    if set(versions) - selected:
-        raise ReleaseError('Versions supplied for unchanged repositories: ' + ', '.join(sorted(set(versions) - selected)))
-    missing = selected - set(versions)
-    if missing:
-        raise ReleaseError('Specify --version Repo=X.Y.Z for: ' + ', '.join(sorted(missing)))
+    pins = {}
+    for name, version in sorted(use.items()):
+        owner = repos[consumer(name)]['slug'].split('/')[0]
+        pins[name] = pin_release(api, f'{owner}/{name}', name, version)
     for name, row in repos.items():
-        row['selected'] = name in selected
-        row['targetVersion'] = versions.get(name)
-        row['dependencies'] = sorted(selected & WORKSPACE_UPSTREAMS) if name == 'WorkflowKit' and name in selected else []
-        if name in selected:
-            target = version_tuple(versions[name])
-            if name == 'GitlabWorkSpace':
-                require_workspace_release_target(repository_path(workspace, name), versions[name])
-            if row['baselineTag'] and target <= version_tuple(row['baselineTag'][1:]):
-                raise ReleaseError(f'{name} target version must exceed {row["baselineTag"]}')
-            if api.request('GET', f'repos/{row["slug"]}/releases/tags/v{versions[name]}') or api.tag_sha(row['slug'], 'v' + versions[name]):
-                raise ReleaseError(f'{name} target tag/version already exists')
+        row['selected'] = True
+        row['targetVersion'] = versions[name]
+        row['dependencies'] = sorted(dep for dep in selected if consumer(dep) == name)
+        if not row['changed'] and not row['dependencies'] and not any(consumer(dep) == name for dep in pins):
+            raise ReleaseError('Version supplied for unchanged repository: ' + name)
+        target = version_tuple(versions[name])
+        if name == 'GitlabWorkSpace':
+            require_workspace_release_target(repository_path(workspace, name), versions[name])
+        if row['baselineTag'] and target <= version_tuple(row['baselineTag'][1:]):
+            raise ReleaseError(f'{name} target version must exceed {row["baselineTag"]}')
+        if api.request('GET', f'repos/{row["slug"]}/releases/tags/v{versions[name]}') or api.tag_sha(row['slug'], 'v' + versions[name]):
+            raise ReleaseError(f'{name} target tag/version already exists')
     run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + uuid.uuid4().hex[:8]
     return {'schema': SCHEMA, 'id': run_id, 'createdAt': now(), 'workspace': str(workspace),
-            'repositories': repos, 'order': [sorted(selected - {'WorkflowKit', 'GitlabWorkSpace'})] + ([['WorkflowKit']] if 'WorkflowKit' in selected else []) + ([['GitlabWorkSpace']] if 'GitlabWorkSpace' in selected else []),
+            'repositories': repos, 'order': release_order(selected), 'use': pins,
             'workers': 4, 'completion': 'published-assets-verified'}
 
 
@@ -347,7 +432,7 @@ def source_entries(root, name):
     return files
 
 
-def verify_source_archive(root, name, version, data):
+def unpack_source_archive(name, version, data):
     entries = safe_entries(data)
     if name == 'code-base-llm-wiki':
         prefix = f'codebase-llm-wiki-codex-{version}/'
@@ -356,6 +441,11 @@ def verify_source_archive(root, name, version, data):
     if prefix and any(not key.startswith(prefix) for key in entries):
         raise ReleaseError('Unexpected archive entry root')
     actual = {key[len(prefix):]: value for key, value in entries.items()}
+    return actual
+
+
+def verify_source_archive(root, name, version, data):
+    actual = unpack_source_archive(name, version, data)
     if actual != source_entries(root, name):
         raise ReleaseError(f'{name} official archive differs from committed source')
     return actual
@@ -591,11 +681,25 @@ class Runner:
 
     def verify_inputs(self):
         repos = self.plan['repositories']
-        if set(repos) not in (set(SPECS), set(SPECS) - {'GitlabWorkSpace'}):
+        if 'use' in self.plan:
+            # Explicit plans never inspect unrelated working trees. Old journals
+            # keep their original frozen selection and dependency convention.
+            selected = set(repos)
+            pins = self.plan['use']
+            if (not selected or selected - set(SPECS) or self.plan['order'] != release_order(selected)
+                    or any(not row['selected'] or row['dependencies'] != sorted(
+                        dep for dep in selected if consumer(dep) == name) for name, row in repos.items())
+                    or any(dep in selected or consumer(dep) not in selected for dep in pins)):
+                raise ReleaseError('Invalid explicit release scope; create a new release plan')
+            for dep, pin in pins.items():
+                owner = repos[consumer(dep)]['slug'].split('/')[0]
+                version_tuple(pin['version'])
+                if pin_release(self.api, f'{owner}/{dep}', dep, pin['version']) != pin:
+                    raise ReleaseError('Pinned release changed: ' + dep)
+        elif (set(repos) not in (set(SPECS), set(SPECS) - {'GitlabWorkSpace'})
+              or repos.get('GitlabWorkSpace', {}).get('dependencies')
+              or set(self.spec('WorkflowKit')['dependencies']) - WORKSPACE_UPSTREAMS):
             raise ReleaseError('Workspace integration changed; create a new release plan')
-        if (repos.get('GitlabWorkSpace', {}).get('dependencies')
-                or set(self.spec('WorkflowKit')['dependencies']) - WORKSPACE_UPSTREAMS):
-            raise ReleaseError('Workspace upstream integration changed; create a new release plan')
         for name, row in self.plan['repositories'].items():
             if not row['selected']:
                 continue
@@ -666,7 +770,8 @@ class Runner:
         return {'path': str(target)}
 
     def downloads(self, name, version, sha, destination):
-        slug = self.spec(name)['slug']
+        pin = self.plan.get('use', {}).get(name)
+        slug = pin['slug'] if pin else self.spec(name)['slug']
         release = self.api.request('GET', f'repos/{slug}/releases/tags/v{version}')
         if not release or release['draft'] or release['prerelease'] or self.api.tag_sha(slug, 'v' + version) != sha:
             raise ReleaseError(f'{name} release/tag is missing or differs from pinned source')
@@ -676,6 +781,8 @@ class Runner:
         files, records = {}, []
         for asset in assets:
             data = self.api.download(asset)
+            if pin and 'sha256:' + digest(data) != pin['assets'][asset['name']]:
+                raise ReleaseError('Downloaded release differs from frozen plan: ' + name)
             files[asset['name']] = data
             path = Path(destination) / asset['name']
             if path.exists() and path.read_bytes() != data:
@@ -684,6 +791,12 @@ class Runner:
             records.append({'name': asset['name'], 'bytes': len(data), 'sha256': digest(data)})
         verify_checksums(files)
         return files, {'url': release['html_url'], 'sourceSha': sha, 'assets': records}
+
+    def pinned_files(self, name):
+        pin = self.plan['use'][name]
+        files, record = self.downloads(name, pin['version'], pin['sha'], self.directory / 'downloads' / name)
+        atomic_write(self.directory / 'verification' / (name + '-reused.json'), encoded(record))
+        return files
 
     def sync_workflowkit(self):
         root = self.tree('WorkflowKit')
@@ -696,18 +809,29 @@ class Runner:
         pins = [dict(item) for item in pins]
         readme_changes = []
         for name in sorted(WORKSPACE_UPSTREAMS):
-            row = self.spec(name)
+            row = self.plan['repositories'].get(name)
+            frozen = self.plan.get('use', {}).get(name)
             tool = SPECS[name]['tool']
             prior = snapshot['sources'][tool]
             candidate = prior['commit'] if prior['sourceKind'] == 'local-candidate' else None
-            if not row['selected'] and prior['sourceKind'] == 'official-release':
-                continue
-            if row['selected']:
+            if frozen:
+                sha, version = frozen['sha'], frozen['version']
+                if candidate and candidate != sha:
+                    comparison = self.api.request('GET', f"repos/{frozen['slug']}/compare/{candidate}...{sha}")
+                    if not comparison or comparison.get('merge_base_commit', {}).get('sha') != candidate:
+                        raise ReleaseError('Formal source does not contain the pinned candidate: ' + name)
+                data = self.pinned_files(name)[asset_name(name, version)]
+            elif not row or not row['selected']:
+                if prior['sourceKind'] == 'official-release':
+                    continue
+                if not row:
+                    raise ReleaseError('Local source requires explicit --use or --version: ' + name)
+            if row and row['selected']:
                 sha = self.journal.state['repositories'][name]['releaseSha']
                 version = row['targetVersion']
                 source = self.tree(name)
                 data = (self.directory / 'downloads' / name / asset_name(name, version)).read_bytes()
-            else:
+            elif not frozen:
                 # A previous run may have published an upstream before another
                 # dependency failed. Promote its exact formal bytes in the new
                 # plan without republishing or retaining local-snapshot pins.
@@ -732,9 +856,14 @@ class Runner:
                 files, record = self.downloads(name, version, sha, self.directory / 'downloads' / name)
                 data = files[asset_name(name, version)]
                 atomic_write(self.directory / 'verification' / (name + '-reused.json'), encoded(record))
-            if row['selected'] and candidate:
-                self.require_candidate_ancestor(source, name, candidate, sha)
-            entries = verify_source_archive(source, name, version, data)
+            if frozen:
+                entries = unpack_source_archive(name, version, data)
+                if entries.get('VERSION', b'').strip() != version.encode():
+                    raise ReleaseError('Pinned release VERSION mismatch: ' + name)
+            else:
+                if row['selected'] and candidate:
+                    self.require_candidate_ancestor(source, name, candidate, sha)
+                entries = verify_source_archive(source, name, version, data)
             pin = next(item for item in pins if item['id'] == tool)
             readme_changes.append(('Wiki' if name == 'code-base-llm-wiki' else name, pin['version'], version))
             filename = ('codebase-llm-wiki-codex-' if name == 'code-base-llm-wiki' else tool + '-') + version + '.zip'
@@ -763,16 +892,28 @@ class Runner:
         return {name: snapshot['sources'][SPECS[name]['tool']]['commit'] for name in sorted(WORKSPACE_UPSTREAMS)}
 
     def sync_workspace_workflowkit_target(self):
-        kit = self.spec('WorkflowKit')
-        if not kit['selected']:
+        kit = self.plan['repositories'].get('WorkflowKit')
+        frozen = self.plan.get('use', {}).get('WorkflowKit')
+        if frozen:
+            files = self.pinned_files('WorkflowKit')
+            published = json.loads(files['release.json'])
+            check_workspace_compatibility(published, self.spec('GitlabWorkSpace')['targetVersion'])
+            for key, filename in (('package', f"gitlab-workspace-kit-{frozen['version']}.zip"),
+                                  ('installer', f"workflowkit-installer-{frozen['version']}.py")):
+                asset = published.get('assets', {}).get(key, {})
+                if (asset.get('name') != filename or asset.get('sha256') != digest(files[filename])
+                        or asset.get('size') != len(files[filename])):
+                    raise ReleaseError('WorkflowKit descriptor differs from official ' + key)
+        elif not kit or not kit['selected']:
             return
+        kit_version = frozen['version'] if frozen else kit['targetVersion']
         descriptor_path = self.directory / 'downloads' / 'WorkflowKit' / 'release.json'
-        verification_path = self.directory / 'verification' / 'WorkflowKit.json'
+        verification_path = self.directory / 'verification' / ('WorkflowKit-reused.json' if frozen else 'WorkflowKit.json')
         try:
             descriptor_bytes = descriptor_path.read_bytes()
             descriptor = json.loads(descriptor_bytes.decode('utf-8'))
             verification = json.loads(verification_path.read_text(encoding='utf-8'))
-            release_sha = self.journal.state['repositories']['WorkflowKit']['releaseSha']
+            release_sha = frozen['sha'] if frozen else self.journal.state['repositories']['WorkflowKit']['releaseSha']
         except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError) as error:
             raise ReleaseError('Verified WorkflowKit release descriptor is unavailable') from error
         assets = verification.get('assets')
@@ -781,7 +922,7 @@ class Runner:
             record = next((item for item in assets
                            if isinstance(item, dict) and item.get('name') == 'release.json'), None)
         if (descriptor.get('schema') != 'workflowkit-release/v1'
-                or descriptor.get('version') != kit['targetVersion']
+                or descriptor.get('version') != kit_version
                 or verification.get('sourceSha') != release_sha
                 or not record or record.get('bytes') != len(descriptor_bytes)
                 or record.get('sha256') != digest(descriptor_bytes)):
@@ -800,7 +941,7 @@ class Runner:
                 raise ValueError('invalid release target')
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise ReleaseError('GitlabWorkSpace release target has no valid WorkflowKit pin') from error
-        workflow_kit['version'] = kit['targetVersion']
+        workflow_kit['version'] = kit_version
         workflow_kit['descriptorSha256'] = digest(descriptor_bytes)
         atomic_write(target_path, encoded(target))
         current_release = self.spec('GitlabWorkSpace')['targetVersion']
@@ -810,7 +951,7 @@ class Runner:
         for path in documentation:
             if path.is_file():
                 text = path.read_text(encoding='utf-8')
-                updated = text.replace(previous_version, kit['targetVersion'])
+                updated = text.replace(previous_version, kit_version)
                 if updated != text:
                     atomic_write(path, updated.encode('utf-8'))
 
@@ -1068,6 +1209,12 @@ class Runner:
         sha = journal.state['repositories'][name]['releaseSha']
         if git(root, 'rev-parse', 'HEAD') != sha or git(root, 'status', '--porcelain'):
             raise ReleaseError(name + ' prepared source changed')
+        if name == 'code-base-llm-wiki' and (root / 'tools/release.py').is_file():
+            # The new UAT gate uses the candidate commit when the tag does not exist.
+            # Never publish a main update solely to find out the evidence is missing.
+            journal.step(name + '/readiness', lambda: self.command(name, 'check-wiki-tag', [
+                sys.executable, '-X', 'utf8', '-B', 'tools/release.py', 'validate',
+                '--tag', 'v' + self.spec(name)['targetVersion'], '--format', 'json']))
         contract = journal.step(name + '/ci-contract', lambda: self.ci_contract(name))
         journal.step(name + '/push', lambda: self.push(name))
         ci = journal.step(name + '/ci', lambda: self.wait_ci(name, resume=resume, cells=contract['cells']))
@@ -1103,6 +1250,10 @@ class Runner:
                 result = verification.get('result', {})
                 status = 'awaiting desktop verification and manual tag' if state['repositories'].get(name, {}).get('awaitingDesktop') else 'pending'
                 lines.append(f'| {name} | {row["targetVersion"]} | {result.get("url", verification.get("status", status))} |')
+        if self.plan.get('use'):
+            lines += ['', '## Existing releases consumed without publishing', '']
+            for name, pin in self.plan['use'].items():
+                lines.append(f"- {name} v{pin['version']} @ {pin['sha']}")
         lines += ['', '## Steps', '', '| Step | Status | Seconds |', '| --- | --- | --- |']
         for name, row in state['steps'].items():
             lines.append(f'| {name} | {row["status"]} | {row.get("seconds", "")} |')
@@ -1165,8 +1316,13 @@ def main(argv=None):
     parser.add_argument('--workspace', type=Path, required=True)
     parser.add_argument('--evidence-root', type=Path)
     sub = parser.add_subparsers(dest='action', required=True)
+    assess_parser = sub.add_parser('assess', help='Check local delivery impact without planning or remote access')
+    assess_parser.add_argument('repository', choices=sorted(SPECS))
+    assess_parser.add_argument('--base', help='Local stable tag or full ancestor SHA (default: highest merged stable tag)')
     plan_parser = sub.add_parser('plan', help='Read candidates and save a frozen release plan; never push or publish')
     plan_parser.add_argument('--version', action='append', default=[], metavar='Repo=X.Y.Z')
+    plan_parser.add_argument('--use', action='append', default=[], metavar='Repo=X.Y.Z',
+                             help='Consume a published dependency without releasing or checking it out')
     plan_parser.add_argument('--exclude-workbench', action='store_true',
                              help='Plan the kit and its upstreams without inspecting or releasing GitlabWorkSpace')
     for command in ('run', 'resume', 'status'):
@@ -1174,17 +1330,27 @@ def main(argv=None):
     args = parser.parse_args(argv)
     evidence = args.evidence_root or args.workspace / '.release-evidence'
     try:
+        if args.action == 'assess':
+            print(json.dumps(assess(args.workspace, args.repository, args.base), indent=2, ensure_ascii=False))
+            return 0
         if args.action == 'plan':
-            versions = {}
-            for item in args.version:
-                if item.count('=') != 1:
-                    raise ReleaseError('--version must be Repo=X.Y.Z')
-                name, version = item.split('=', 1)
-                version_tuple(version)
-                if name in versions:
-                    raise ReleaseError('Duplicate target repository: ' + name)
-                versions[name] = version
-            plan = make_plan(args.workspace, versions, GitHub(), exclude_workbench=args.exclude_workbench)
+            def parse_versions(items, option):
+                values = {}
+                for item in items:
+                    if item.count('=') != 1:
+                        raise ReleaseError(option + ' must be Repo=X.Y.Z')
+                    name, version = item.split('=', 1)
+                    version_tuple(version)
+                    if name in values:
+                        raise ReleaseError('Duplicate repository for ' + option + ': ' + name)
+                    values[name] = version
+                return values
+
+            versions = parse_versions(args.version, '--version')
+            if not versions:
+                raise ReleaseError('Specify at least one --version Repo=X.Y.Z to select a release target')
+            plan = make_plan(args.workspace, versions, GitHub(), exclude_workbench=args.exclude_workbench,
+                             use=parse_versions(args.use, '--use'))
             if not any(row['selected'] for row in plan['repositories'].values()):
                 print(json.dumps({'status': 'no-changes', 'repositories': list(SPECS)}, ensure_ascii=False))
                 return 0
@@ -1200,7 +1366,7 @@ def main(argv=None):
                 result = Runner(journal, GitHub()).run(resume=args.action == 'resume')
                 print(json.dumps({'runId': args.run_id, 'status': result['status'], 'report': str(journal.directory / 'report.md')}, ensure_ascii=False))
         return 0
-    except (ReleaseError, OSError, ValueError, subprocess.SubprocessError, urllib.error.URLError) as error:
+    except (ReleaseError, OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, subprocess.SubprocessError, urllib.error.URLError) as error:
         print(json.dumps({'ok': False, 'error': str(error)}, ensure_ascii=False), file=sys.stderr)
         return 1
 

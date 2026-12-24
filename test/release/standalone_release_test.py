@@ -65,7 +65,9 @@ class StandaloneReleaseTests(unittest.TestCase):
                     self.assertEqual(VERSION, receipt['version'])
                     again = subprocess.run(command, capture_output=True, text=True, encoding='utf-8')
                     self.assertEqual(0, again.returncode, again.stdout + again.stderr)
-                    self.assertEqual('unchanged', json.loads(again.stdout)['status'])
+                    repeated = json.loads(again.stdout)
+                    self.assertEqual('unchanged', repeated['status'])
+                    self.assertIs(repeated['applied'], False)
 
     def test_release_descriptor_authenticates_zip_and_both_installer_copies(self):
         release = json.loads((ROOT / 'dist/release.json').read_text(encoding='utf-8'))

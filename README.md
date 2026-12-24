@@ -51,4 +51,8 @@ python -X utf8 -B scripts/test.py
 
 來源檢查預設只讀固定附件，`--archives-only` 可明確指定同一模式。比較本機來源時使用 `--source-repo TOOL=PATH`，可重複提供。凍結候選時同時指定 `--freeze --candidate-source TOOL=SHA --source-repo TOOL=PATH`。跨 Repo 測試以 `WORKFLOWKIT_WORKBENCH_ROOT` 指定已編譯的 GitlabWorkSpace checkout。
 
-聯合發版使用 `scripts/release_manager.py --workspace <工作區> plan`，以 `--version Repo=X.Y.Z` 指定各異動專案版本。只發布兩個 Reviewer、Wiki 和 WorkflowKit 時，加上 `--exclude-workbench`。若包含 GitlabWorkSpace，先提交一致的套件版本、鎖檔及發版目標。工作台 main CI 通過後，協調器會等待桌面驗收與正式 tag，再由 `resume` 核對發布結果。
+## 獨立發版
+
+只發布本庫時，保留已核准的來源快照，核對 `VERSION`、README 和安裝器。上方完整驗證包含兩種安裝模式、升級、回滾及已安裝工具。確認 main 的 Python 3.11、3.14 驗證和產物後建立對應 `vX.Y.Z`，核對正式 ZIP、安裝器、`release.json` 及 `SHA256SUMS`。
+
+[發版協調與驗測證據](docs/independent-releases.md)說明如何只選取要發版的 Repo、採用已發布的上游版本，或重用兩個 Reviewer 的特定案例。各庫可自行決定升版時機。

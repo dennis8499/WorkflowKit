@@ -137,7 +137,7 @@ class PlanningTests(GitFixture):
             shutil.move(str(self.workspace / name), str(category / name))
         plan, api = self.plan()
         self.assertTrue(release.repository_path(self.workspace, 'WorkflowKit').is_relative_to(self.workspace / 'Skills'))
-        self.assertFalse(plan['repositories']['GitlabWorkSpace']['selected'])
+        self.assertNotIn('GitlabWorkSpace', plan['repositories'])
         release.Runner(release.Journal(self.root / 'evidence', plan=plan), api).verify_inputs()
 
     def test_simultaneous_upstream_releases_keep_only_selected_dependencies(self):
@@ -162,9 +162,110 @@ class PlanningTests(GitFixture):
         self.assertEqual([[], ['GitlabWorkSpace']], plan['order'])
         self.assertEqual([], plan['repositories']['GitlabWorkSpace']['dependencies'])
 
-    def test_missing_affected_version_is_reported_before_mutation(self):
-        with self.assertRaisesRegex(release.ReleaseError, 'WorkflowKit'):
-            self.plan(versions={'MergeReviewer': '1.0.1'})
+    def test_local_assessment_keeps_shipped_docs_and_detects_deletions(self):
+        name = 'MergeReviewer'
+        root = self.workspace / name
+        self.assertEqual('review', release.assess(self.workspace, name)['decision'])
+        release.git(root, 'tag', 'v1.0.0')
+        (root / 'README.md').write_text('docs')
+        (root / 'tests').mkdir()
+        (root / 'tests/test_feature.py').write_text('testing')
+        advice = release.assess(self.workspace, name)
+        self.assertEqual(('no-release-needed', 2), (advice['decision'], advice['changed']))
+        (root / release.SPECS[name]['version']).unlink()
+        self.assertEqual([release.SPECS[name]['version']], release.assess(self.workspace, name)['deliveryPaths'])
+        self.assertTrue(release.affects_delivery('GitlabWorkSpace', 'docs/user-guide.md'))
+        self.assertFalse(release.affects_delivery('code-base-llm-wiki', '.github/workflows/release.yml'))
+        self.assertTrue(release.affects_delivery('code-base-llm-wiki', '.github/copilot-instructions.md'))
+
+    def test_kit_ships_its_root_readme_but_not_maintainer_docs(self):
+        name = 'WorkflowKit'
+        root = self.workspace / name
+        release.git(root, 'tag', 'v1.0.0')
+        notes = root / 'docs' / 'independent-releases.md'
+        notes.parent.mkdir(exist_ok=True)
+        notes.write_text('Operator guide', encoding='utf-8')
+        self.assertEqual('no-release-needed', release.assess(self.workspace, name)['decision'])
+        (root / 'README.md').write_text('Included in the standalone ZIP', encoding='utf-8')
+        self.assertEqual(['README.md'], release.assess(self.workspace, name)['deliveryPaths'])
+
+    def test_each_target_can_plan_and_resume_with_no_siblings(self):
+        for name in release.SPECS:
+            with self.subTest(name=name):
+                folder = self.root / ('only-' + name)
+                shutil.copytree(self.workspace / name, folder / name)
+                api = self.api([name])
+                plan = release.make_plan(folder, {name: '1.0.1'}, api)
+                self.assertEqual({name}, set(plan['repositories']))
+                self.assertEqual([name], [target for group in plan['order'] for target in group])
+                journal = release.Journal(folder / 'evidence', plan=plan)
+                resumed = release.Journal(journal.root, run_id=plan['id'])
+                runner = release.Runner(resumed, api)
+                runner.verify_inputs()
+                runner.checkout(name)
+                if name == 'GitlabWorkSpace':
+                    before = (runner.tree(name) / 'release-target.json').read_bytes()
+                    runner.prepare(name)
+                    self.assertEqual(before, (runner.tree(name) / 'release-target.json').read_bytes())
+                self.assertTrue(all(method == 'GET' and f'/{name}/' in url for method, url, _ in api.calls))
+
+    def test_unselected_dirty_kit_does_not_block_reviewer(self):
+        (self.workspace / 'WorkflowKit' / 'personal.txt').write_text('local')
+        plan, api = self.plan(versions={'MergeReviewer': '1.0.1'})
+        self.assertEqual([['MergeReviewer']], plan['order'])
+        self.assertTrue(all('/MergeReviewer/' in url for _, url, _ in api.calls))
+
+    def test_invalid_use_never_queries_unrelated_repositories(self):
+        api = self.api()
+        for dep in ['MergeReviewer', 'WorkflowKit', 'GitlabWorkSpace', 'oops']:
+            with self.assertRaises(release.ReleaseError):
+                release.make_plan(self.workspace, {'MergeReviewer': '1.0.1'}, api, use={dep: '1.0.0'})
+        self.assertFalse(api.calls)
+
+    @staticmethod
+    def kit_interface():
+        return {'package': 'gitlab-workspace-kit', 'workspaceContract': 2, 'installerApi': 1, 'statusApi': 1,
+                'minimumExtensionVersion': '0.49.0', 'profiles': ['group', 'repository']}
+
+    def test_pinned_kit_must_be_compatible_with_the_extension(self):
+        release.check_workspace_compatibility(self.kit_interface(), '0.49.0')
+        for change in [{'workspaceContract': 1}, {'installerApi': True}, {'statusApi': 2},
+                       {'minimumExtensionVersion': '0.50.0'}, {'profiles': ['group']}, {'package': 'unknown'}]:
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.check_workspace_compatibility({**self.kit_interface(), **change}, '0.49.0')
+
+    def test_extension_uses_exact_published_kit_without_its_checkout(self):
+        (self.workspace / 'WorkflowKit').rename(self.root / 'absent')
+        api = self.api(['GitlabWorkSpace'])
+        original = api.request
+        version = '1.0.0'
+        files = dict.fromkeys(release.expected_assets('WorkflowKit', version), b'payload')
+        metadata = {key: {'name': filename, 'sha256': release.digest(files[filename]), 'size': len(files[filename])}
+                    for key, filename in (('package', 'gitlab-workspace-kit-1.0.0.zip'),
+                                          ('installer', 'workflowkit-installer-1.0.0.py'))}
+        files['release.json'] = release.encoded({'schema': 'workflowkit-release/v1', 'version': version,
+                                                 **self.kit_interface(), 'assets': metadata})
+        files['SHA256SUMS'] = ''.join(f'{release.digest(data)}  {name}\n'
+            for name, data in files.items() if name != 'SHA256SUMS').encode()
+        assets = [{'name': name, 'digest': 'sha256:' + release.digest(data)} for name, data in files.items()]
+        published = {'tag_name': 'v' + version, 'draft': False, 'prerelease': False,
+                     'assets': assets, 'html_url': 'https://example.invalid'}
+        api.request = lambda method, url: published if '/WorkflowKit/releases/tags/' in url else original(method, url)
+        api.download = lambda item: files[item['name']]
+        plan = release.make_plan(self.workspace, {'GitlabWorkSpace': '1.0.1'}, api, use={'WorkflowKit': version})
+        self.assertEqual({'GitlabWorkSpace'}, set(plan['repositories']))
+        runner = release.Runner(release.Journal(self.root / 'evidence', plan=plan), api)
+        runner.verify_inputs()
+        runner.checkout('GitlabWorkSpace')
+        runner.prepare('GitlabWorkSpace')
+        target = json.loads((runner.tree('GitlabWorkSpace') / 'release-target.json').read_bytes())
+        self.assertEqual(release.digest(files['release.json']), target['workflowKit']['descriptorSha256'])
+        files['release.json'] += b' '
+        with self.assertRaisesRegex(release.ReleaseError, 'differs from frozen'):
+            runner.pinned_files('WorkflowKit')
+        assets[0]['digest'] = 'sha256:' + '1' * 64
+        with self.assertRaisesRegex(release.ReleaseError, 'Pinned release changed'):
+            runner.verify_inputs()
 
     def test_unchanged_repo_cannot_be_accidentally_released(self):
         with self.assertRaisesRegex(release.ReleaseError, 'unchanged'):
@@ -545,7 +646,7 @@ class ResumeTests(GitFixture):
     def test_unrecognized_dependency_requires_a_new_plan_before_api_calls(self):
         plan, api = self.plan(changed=('MergeReviewer',),
                              versions={'MergeReviewer': '1.0.1', 'WorkflowKit': '1.0.1'})
-        plan['repositories']['GitlabWorkSpace']['dependencies'].append('unlisted-component')
+        plan['repositories']['WorkflowKit']['dependencies'].append('unlisted-component')
         journal = release.Journal(self.root / 'evidence', plan=plan)
         api.calls.clear()
         with self.assertRaisesRegex(release.ReleaseError, 'create a new release plan'):
@@ -796,6 +897,12 @@ class ResumeTests(GitFixture):
 
     def published_upstream_promotion(self, snapshot_version='1.0.0', archive_version=b'1.0.0\n', repository='MergeReviewer'):
         plan, api = self.plan(changed=('WorkflowKit',))
+        # Pre-explicit journals listed every checkout even when it was not selected.
+        del plan['use']
+        for name in set(release.SPECS) - {'WorkflowKit'}:
+            plan['repositories'][name] = {'selected': False, 'candidate': self.heads[name],
+                'baseline': self.heads[name], 'baselineTag': 'v1.0.0', 'dependencies': [],
+                'remote': f'https://github.com/test/{name}.git'}
         journal = release.Journal(self.root / 'evidence', plan=plan)
         runner = release.Runner(journal, api)
         runner.checkout('WorkflowKit')
@@ -823,6 +930,21 @@ class ResumeTests(GitFixture):
         runner.downloads = downloads
         runner.command = lambda *args: {'exitCode': 0}
         return runner, data, calls
+
+    def test_standalone_kit_preserves_formal_pins_and_adopts_only_explicit_release(self):
+        runner, data, calls = self.published_upstream_promotion()
+        root = runner.tree('WorkflowKit')
+        runner.plan['repositories'] = {'WorkflowKit': runner.spec('WorkflowKit')}
+        runner.plan['use'] = {}
+        with self.assertRaisesRegex(release.ReleaseError, 'explicit --use'):
+            runner.sync_workflowkit()
+        runner.plan['use']['MergeReviewer'] = {'version': '1.0.0', 'sha': self.heads['MergeReviewer']}
+        (self.workspace / 'MergeReviewer').rename(self.root / 'absent')
+        runner.sync_workflowkit()
+        runner.plan['use'].clear()
+        runner.sync_workflowkit()
+        self.assertEqual([('MergeReviewer', '1.0.0', self.heads['MergeReviewer'])], calls)
+        self.assertEqual(data, (root / 'resources/offline-tools/sources/merge-reviewer-1.0.0.zip').read_bytes())
 
     def test_kit_notes_include_every_pinned_release_even_if_published_earlier(self):
         runner, _, _ = self.published_upstream_promotion()
