@@ -1,6 +1,6 @@
 # WorkflowKit
 
-WorkflowKit 3.0.3 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.1、MergeReviewer 0.30.1、ReleaseReviewer 0.15.2、Output Style 與 BMAD 7.2.1。
+WorkflowKit 3.1.0 是 Codex 工作流程套件。它支援單一 Git Repository 和含直接子 Repo 的 Group，整合 Codebase Wiki 0.9.1、MergeReviewer 0.30.1、ReleaseReviewer 0.15.2、SecurityReviewer 0.1.0、Output Style 與 BMAD 7.2.1。
 
 MergeReviewer v6 的首批 step 會以獨立 Codex CLI 查核可確認公開的相依版本，另計模型用量。發布摘要列出實際驗證的版本數，報告保留搜尋與開頁紀錄。使用 `--no-fetch` 時不會執行套件 Web Search。
 
@@ -8,12 +8,12 @@ MergeReviewer v6 的首批 step 會以獨立 Codex CLI 查核可確認公開的�
 
 ## 安裝
 
-需要 Python 3.11+。解壓 `gitlab-workspace-kit-3.0.3.zip`，在 `workflow-kit/` 執行下列命令。
+需要 Python 3.11+。解壓 `gitlab-workspace-kit-3.1.0.zip`，在 `workflow-kit/` 執行下列命令。
 
 ```powershell
 python -X utf8 -B install.py --target C:\projects\MyProject
 python -X utf8 -B install.py --target C:\projects\MyGroup --profile group
-python -X utf8 -B install.py status C:\projects\MyProject --expected-version 3.0.3
+python -X utf8 -B install.py status C:\projects\MyProject --expected-version 3.1.0
 python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 ```
 
@@ -26,6 +26,7 @@ python -X utf8 -B install.py rollback C:\projects\MyProject <交易路徑>
 | 選擇 BMAD 階段，或直接規劃、實作、驗證、查看進度 | `$wk-goal`、`$wk-plan`、`$wk-build`、`$wk-verify`、`$wk-project` |
 | 問 Wiki、查原始碼、維護流程與需求或繪圖 | `$codebase-wiki` |
 | 檢查分支差異中的缺陷或部署風險 | `$merge-reviewer`、`$release-reviewer` |
+| 固定版本審查安全控制、複核既有告警與修補證據 | `$security-reviewer`，只給 Repo 審 HEAD，雙分支審差異，也可指定提交與路徑 |
 | 調整本次回覆或產物的呈現方式 | `$output-style` |
 
 工作台提供 **開始明確變更**、**繼續既有工作**、**查看進度與下一步**。BMAD 預設將工作項目與計畫保存在 `_bmad-output/`。使用 `$bmad` 選擇 initiative，或用 `$bmad-agent-po` 查看 ticket board。`built` 表示待審查，`done` 表示已驗收。Build Auto 需明確選用、同步子代理及本機提交探測通過。GitLab 綁定交付由工作台確認實際成果。Reviewer 在 `review-reports/` 留下原生報告，恢復時沿用原 request、固定 SHA 和已存草稿。

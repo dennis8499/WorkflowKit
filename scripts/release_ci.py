@@ -142,7 +142,7 @@ def require_formal_workflowkit_sources(root):
                       and any(isinstance(target, ast.Name) and target.id == 'PINNED_SOURCES' for target in node.targets))
     pins = {pin['id']: pin for pin in ast.literal_eval(assignment.value)}
     names = {'codebase-wiki': 'codebase-llm-wiki-codex', 'merge-reviewer': 'merge-reviewer',
-             'release-reviewer': 'release-reviewer'}
+             'release-reviewer': 'release-reviewer', 'security-reviewer': 'security-reviewer'}
     require(set(records) == set(pins) == set(names) | {'bmad-method'}, 'Incomplete formal WorkflowKit source pins')
     for name, basename in names.items():
         record, pin = records[name], pins[name]

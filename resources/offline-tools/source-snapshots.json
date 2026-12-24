@@ -12,6 +12,7 @@
       "merge-repo",
       "query",
       "release-review",
+      "security-review",
       "synthesis",
       "visualize"
     ],
@@ -27,6 +28,7 @@
       "merge-repo",
       "query",
       "release-review",
+      "security-review",
       "synthesis",
       "visualize"
     ]
@@ -864,18 +866,40 @@
       "sourceKind": "official-release",
       "treeSha256": "be6d44d2027ba7ac2a9bc3c471f08f239f1d8d099373f86c691b748c85567bd4",
       "version": "0.15.2"
+    },
+    "security-reviewer": {
+      "archiveSha256": "09c1c9c05c47608b2a1a64b6acb8e1e1f877eac6c2c920ab0b8499a9011ed983",
+      "commit": "b76f35c812cf1e52456a4579ddd7286414f03c1c",
+      "dirty": false,
+      "entryRoot": "security-reviewer",
+      "filename": "security-reviewer-0.1.0-candidate-b76f35c812cf.zip",
+      "files": {
+        "SKILL.md": "29e3875b127a82b4faa82ddccef6e861b7b2d09c83d52dda7f8dd72dd6e966cf",
+        "VERSION": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "agents/openai.yaml": "a7c353973e0dc135eec9790985a24c1ef0fb649e4cafcc433804ce264f6f0075",
+        "references/draft.md": "e0cb89cbe4b1af23a25bee47ddc60966b79568c80652bbe68de7e4b48f46e96b",
+        "references/review.md": "46933980697517383471307ad65c4e24412ea43a3754118b72692a378cee209a",
+        "references/session.md": "edc2306ff3f45f20c61b4f024f7895d4c4f19ef93edd6e7d9567f10855e7c7a5",
+        "scripts/evidence.py": "07b54636d8fc24c2d82dda22c1194d52655d11079ab51a62e176c8af222fc17e",
+        "scripts/report.py": "8fdb72145b38ae3f8c2eb6f76dee83fa3b9544f9d6ec825f1ff5083b0054e81f",
+        "scripts/review_session.py": "2d7797fe263e4bb7b5287e519562e36da1ea9a8e1d8f935cb95f098a58b12d0b"
+      },
+      "repository": "SecurityReviewer",
+      "sourceKind": "local-candidate",
+      "treeSha256": "8ad4b7c7721882ee752d58a4b08ca50da99e3a610f7dce8adcfc3ae83c76c017",
+      "version": "0.1.0"
     }
   },
   "workspaceFiles": {
     "resources/workflow-kit/common/references/bmad-entrypoints.json": "da97342a19cd2cbd01b02dc6c653d6d8c8441fb1534835c08e6cb123d4863d0c",
     "resources/workflow-kit/common/references/bmad-execution.md": "ea07f47bcefc8fbf20b0076c4c6dc627281fd7501a64184cb26c25a23cf4aabe",
-    "resources/workflow-kit/common/references/review-launch.md": "cd1bf94364d023e60560d69ec8e93cb0cadb9e44b7b7ced0809c83d9848588a1",
-    "resources/workflow-kit/common/references/reviewer-execution.md": "1a82b73e9bba984dda1f389461221397d45c556a4ef977b6253eac9530a71617",
+    "resources/workflow-kit/common/references/review-launch.md": "1d41e6e4678a3fc10598d35c65e45f8cb7891716b03b4c1cc22cdf2a154823c3",
+    "resources/workflow-kit/common/references/reviewer-execution.md": "1dffbd31a1f4fb75eb90cf81ba0b846960e1ec5bed0224a7d1761002e3e95593",
     "resources/workflow-kit/common/references/workflow-group.md": "7581d754a8e6735716c48ec13ab61c4068ce81d56ee9b3a7d508457d2093aab0",
     "resources/workflow-kit/common/references/workflow-repository.md": "2a73d1487c3efbb78487d5874465361eabfe592dfb81430a45f9d00d24b15d80",
-    "resources/workflow-kit/common/review_launch.py": "bb481f5ce3ba6d113c0548081bd49acf752eba701ea1f789be96991173fe7afe",
+    "resources/workflow-kit/common/review_launch.py": "7fa04df2a94c0ba474e3a3c270b190188dd383687b92480c25479dc4e674b51b",
     "resources/workflow-kit/common/run.py": "90e479f198f331cb007c96701656e188dc9f8a25a1bfaea73f5fc7bc4ba154c7",
-    "resources/workflow-kit/common/runner-capabilities.json": "cedfc674368eadc8ea81ea588fce9769c38af525c98dea0c4456da616a789134",
+    "resources/workflow-kit/common/runner-capabilities.json": "ac948e93316136a9d0cca4ed1212d76d166278ed5816234977cebf05da7da27d",
     "resources/workflow-kit/group-instructions.md": "a0d87d69442db3fa64918792fbc9f6672a988c86e03e929eedbd8c7612cd43ee",
     "resources/workflow-kit/legacy-cleanup.md": "ab8ff42786a77c18dc0d530225f19d8c16a1f900f77b72b867595fcc1d75ac28",
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/scripts/wiki-visualize.py": "a22e56513d2283988e37eb41be3c6adeb4c6b9dbf04f3147ab95c0389e51153c",
@@ -885,7 +909,7 @@
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/vendor/archify/bin/visual-check.mjs": "394ef7f4a5aa64592395c12f3dcbf5013f3961a5074cd8ce00e5c2a05e208469",
     "resources/workflow-kit/overlays/archify-no-hardlink/.agents/skills/codebase-wiki/vendor/archify/renderers/shared/atomic-output.mjs": "3e0031540454442120046a54c53c39e56feb231264fa2a3ad25ac53523d4e58a",
     "resources/workflow-kit/overlays/codebase-wiki/.agents/skills/codebase-wiki/SKILL.md": "9ee38deea04c2403ab0d9c6af7aa810cc49720da5c3d33f11dddae28f5ea82b4",
-    "resources/workflow-kit/profile.md": "5149922ac2773c6dadabb2973dfdaa07075a423e79621640bd7f6fe97a97af55",
+    "resources/workflow-kit/profile.md": "7d8ce36e5c57191f266a3a35794e8360939472405e147bad5b837e9470f08722",
     "resources/workflow-kit/repository-instructions.md": "faa177679ae94d665748e71f5541223399f50718909ac37ed1f95a576db249e2",
     "resources/workflow-kit/skills/output-style/SKILL.md": "81242c4ade01f2fe1dba1a83cdacfb3eae9225da71d414b57f383454141452c9",
     "resources/workflow-kit/skills/output-style/agents/openai.yaml": "e12a71c6a619ca42cb29bf553959c83ee428cc3e0224e9c3890394a0a4c7c3a3",

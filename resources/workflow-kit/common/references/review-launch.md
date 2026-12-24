@@ -5,6 +5,14 @@ or read-only inspection. The request file is data: its hash and installed bindin
 fix one Reviewer, request ID, workspace, Repo, branches and native runtime.
 Model and effort are fixed in the Workbench task, or inherited from the current CLI.
 
+## Security review
+
+For security-reviewer, require security_review_launch = 1 and a v2 request with a security object.
+The diff mode binds two branch names or revisions. Snapshot and commit modes keep both branch
+fields empty. Preserve the path, optional local evidence, previous request, deep review flag and
+network mode. Follow the installed security-reviewer references/session.md for native step updates.
+Use the original bound runner for all other actions. Only the Markdown report is public.
+
 ## New and resumed requests
 
 Execute the supplied runner command, changing only `--action`:

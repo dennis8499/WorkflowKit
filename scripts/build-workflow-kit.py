@@ -48,6 +48,12 @@ PINNED_SOURCES = ({'id': 'codebase-wiki',
   'sha256': 'a0f118773395769540fcf02df57ba1f9104964f8f95043210673a953ea0448bb',
   'minimum_version': '0.12.0',
   'payload_sha256': '4a3d69ac29a25ed911400fe953fe56e43f872b417e40bd0692761ba2a3048351'},
+ {'id': 'security-reviewer',
+  'repository': 'SecurityReviewer',
+  'asset': 'security-reviewer-0.1.0-candidate-b76f35c812cf.zip',
+  'filename': 'security-reviewer-0.1.0-candidate-b76f35c812cf.zip',
+  'version': '0.1.0',
+  'sha256': '09c1c9c05c47608b2a1a64b6acb8e1e1f877eac6c2c920ab0b8499a9011ed983'},
  {'id': 'bmad-method',
   'repository': 'bmad-code-org/BMAD-METHOD',
   'asset': 'bmad-method-7.2.1-codex.zip',
@@ -103,6 +109,7 @@ def source_summary(upstream: dict[str, dict[str, str]]) -> list[str]:
         f"Native Codebase LLM Wiki {upstream['codebase-wiki']['version']} includes the v9 installer, read-only Doctor and offline Archify diagrams. Publishing diagrams requires Node.js 18+ and a local browser. The Group profile shares one Wiki with Repo/path citations.",
         f"Native MergeReviewer {upstream['merge-reviewer']['version']} verifies changed lines against fixed evidence, tracks cross-Repo effects and compares published reviews. Online public dependency checks use a separate Codex CLI and require verified search and publisher page events. Preserve the original helper for an open request.",
         f"Native ReleaseReviewer {upstream['release-reviewer']['version']} reviews deployment candidates, rollout order and previous findings. Its report and editable checklist remain in the reviewed Repo's review-reports/.",
+        f"Native SecurityReviewer {upstream['security-reviewer']['version']} reviews fixed snapshots, commits and diffs. Its only public output is a Traditional Chinese report in review-reports/.",
         f"Official BMAD Method {upstream['bmad-method']['version']} includes the pinned Codex Core Tools and Method skills, module records, shared runtime and offline Python wheels. The BMAD component supports bundled and external installations.",
     ]
 
@@ -487,7 +494,7 @@ def build(*, sync_installer: bool = False, source_repos: list[str] | None = None
         manifest["files"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8"))
     capabilities = sorted(["functional-exploration", "ingest", "query", "lint", "audit", "adr", "synthesis",
-                           "archaeology", "merge-repo", "release-review", "bmad-workflow", "bmad-entrypoints", "visualize"])
+                           "archaeology", "merge-repo", "release-review", "security-review", "bmad-workflow", "bmad-entrypoints", "visualize"])
     native_hashes = {name: digest(data) for name, data in sorted(native_payload.items())}
     manifest["capabilities"] = capabilities
     manifest["wikiInstalledVersionSha256"] = digest(files["framework/VERSION"])

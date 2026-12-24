@@ -37,10 +37,11 @@ SPECS = {
     'WorkflowKit': {'version': 'VERSION', 'workflow': 'release.yml', 'tool': 'workflowkit'},
     'code-base-llm-wiki': {'version': 'VERSION', 'workflow': 'release.yml', 'tool': 'codebase-wiki'},
     'MergeReviewer': {'version': 'skills/merge-reviewer/VERSION', 'workflow': 'ci.yml', 'tool': 'merge-reviewer'},
+    'SecurityReviewer': {'version': 'skills/security-reviewer/VERSION', 'workflow': 'ci.yml', 'tool': 'security-reviewer'},
     'ReleaseReviewer': {'version': 'skills/release-reviewer/VERSION', 'workflow': 'ci.yml', 'tool': 'release-reviewer'},
     'GitlabWorkSpace': {'version': 'package.json', 'workflow': 'release.yml'},
 }
-WORKSPACE_UPSTREAMS = frozenset({'code-base-llm-wiki', 'MergeReviewer', 'ReleaseReviewer'})
+WORKSPACE_UPSTREAMS = frozenset({'code-base-llm-wiki', 'MergeReviewer', 'ReleaseReviewer', 'SecurityReviewer'})
 STABLE = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\Z')
 RUN_ID = re.compile(r'\d{8}T\d{6}Z-[a-f0-9]{8}\Z')
 
@@ -396,7 +397,7 @@ def expected_assets(name, version):
         return {'codebase-llm-wiki-codex.zip', 'codebase-llm-wiki-copilot.zip', 'update-manifest.json', 'SHA256SUMS'}
     tool = SPECS[name]['tool']
     base = f'{tool}-{version}.zip'
-    return {base, base + '.sha256'} if name == 'ReleaseReviewer' else {base}
+    return {base, base + '.sha256'} if name in ('ReleaseReviewer', 'SecurityReviewer') else {base}
 
 
 def verify_checksums(files):
@@ -511,7 +512,7 @@ def bump_version(root, name, version):
         for index, section in enumerate(sections):
             if re.match(r'^##\s+v?\d+\.\d+\.\d+\b', section):
                 continue
-            for tool in ('merge-reviewer', 'release-reviewer', 'gitlab-workspace', 'gitlab-workspace-kit'):
+            for tool in ('merge-reviewer', 'release-reviewer', 'security-reviewer', 'gitlab-workspace', 'gitlab-workspace-kit'):
                 section = section.replace(f'{tool}-{previous}.zip', f'{tool}-{version}.zip')
                 section = section.replace(f'{tool}-{previous}.vsix', f'{tool}-{version}.vsix')
             sections[index] = section.replace(f'scripts/package_release.py --tag v{previous}', f'scripts/package_release.py --tag v{version}')

@@ -226,7 +226,7 @@ class WorkflowKitSourceProofTests(unittest.TestCase):
     def test_formal_tag_requires_official_candidate_promotion(self):
         root = Path(__file__).resolve().parents[1]
         records, pins = {}, []
-        for tool in ('codebase-wiki', 'merge-reviewer', 'release-reviewer', 'bmad-method'):
+        for tool in ('codebase-wiki', 'merge-reviewer', 'release-reviewer', 'security-reviewer', 'bmad-method'):
             basename = 'codebase-llm-wiki-codex' if tool == 'codebase-wiki' else tool
             filename = f'{basename}-1.0.0.zip'
             records[tool] = dict(version='1.0.0', filename=filename, archiveSha256='a' * 64,
@@ -245,10 +245,12 @@ class WorkflowKitSourceProofTests(unittest.TestCase):
 
         with mock.patch.object(ci, 'git_blob', side_effect=committed):
             ci.require_formal_workflowkit_sources(root)
-            records['merge-reviewer']['sourceKind'] = 'local-candidate'
-            with self.assertRaisesRegex(ci.ProofError, 'promote the candidate'):
-                ci.require_formal_workflowkit_sources(root)
-            records['merge-reviewer']['sourceKind'] = 'official-release'
+            for tool in ('merge-reviewer', 'release-reviewer', 'security-reviewer'):
+                with self.subTest(tool=tool):
+                    records[tool]['sourceKind'] = 'local-candidate'
+                    with self.assertRaisesRegex(ci.ProofError, 'promote the candidate'):
+                        ci.require_formal_workflowkit_sources(root)
+                    records[tool]['sourceKind'] = 'official-release'
             records['commit-reviewer'] = dict(records['merge-reviewer'])
             pins.append(dict(pins[1], id='commit-reviewer'))
             with self.assertRaisesRegex(ci.ProofError, 'Incomplete formal'):

@@ -22,7 +22,7 @@ class OutputStylePackageTests(unittest.TestCase):
         self.assertIn("Load `output-style` only when the user explicitly requests or selects it.", profile_policy)
         files = {}
         for source in builder.PINNED_SOURCES:
-            if source["id"] not in ("codebase-wiki", "merge-reviewer", "release-reviewer"):
+            if source["id"] not in ("codebase-wiki", "merge-reviewer", "release-reviewer", "security-reviewer"):
                 continue
             selected, _ = builder.checked_zip(builder.SOURCES / source["filename"], source["sha256"])
             if source["id"] == "codebase-wiki":
@@ -34,7 +34,7 @@ class OutputStylePackageTests(unittest.TestCase):
                               for name, data in selected.items() if name.startswith(prefix)})
         repository = dict(files)
         builder.apply_overlay(files, "codebase-wiki", builder.PROFILE / "overlays/codebase-wiki")
-        policies = ("codebase-wiki/SKILL.md", "merge-reviewer/SKILL.md",
+        policies = ("codebase-wiki/SKILL.md", "merge-reviewer/SKILL.md", "security-reviewer/SKILL.md",
                     "merge-reviewer/references/report-style.md", "release-reviewer/references/report-style.md")
         for profile, payload in (("group", files), ("repository", repository)):
             instructions = (builder.PROFILE / f"{profile}-instructions.md").read_text(encoding="utf-8")

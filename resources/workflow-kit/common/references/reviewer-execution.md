@@ -17,6 +17,10 @@ are fixed by the task; a copied prompt uses the current CLI settings.
    finish and verify the publication receipt. Publication and review completeness
    are separate: deliver genuine necessary gaps in the published outcome.
 
+For SecurityReviewer, follow the installed security-reviewer/SKILL.md. Review the fixed
+control evidence and known alerts within the supplied scope, then deliver one Markdown report.
+Only public dependency advisories may be checked online, and only if no_fetch is false.
+
 For Merge v5, verify changed lines on the relevant side, including deleted
 lines, then check dependency versions, business behavior and consumer impact.
 For Release, review deployment candidates and rollout order. Replay a pending

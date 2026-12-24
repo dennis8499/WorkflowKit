@@ -46,7 +46,7 @@ class ProfileTests(unittest.TestCase):
         result, data = self.apply(profile)
         self.assertEqual(0, result.returncode, result.stderr or result.stdout)
         self.assertEqual(profile, data["profile"])
-        expected = {'codebase-wiki', 'merge-reviewer', 'release-reviewer'}
+        expected = {'codebase-wiki', 'merge-reviewer', 'release-reviewer', 'security-reviewer'}
         if data.get('bmadMode') == 'bundled':
             expected.add('bmad-method')
         self.assertEqual(expected, set(data['upstreamVersions']))
@@ -64,6 +64,7 @@ class ProfileTests(unittest.TestCase):
         state = self.status(self.repo)
         self.assertEqual(("installed", "repository", VERSION), (state["status"], state["profile"], state["version"]))
         self.assertIn("release-review", state["capabilities"])
+        self.assertIn("security-review", state["capabilities"])
         self.assertNotIn("merge-group", state["capabilities"])
         self.assertNotIn("merge-mr", state["capabilities"])
         wiki_state = json.loads((self.repo / ".agents/skills/codebase-wiki/install-state.json").read_text(encoding="utf-8"))

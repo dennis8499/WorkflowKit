@@ -16,9 +16,10 @@ import time
 
 SHA = re.compile(r"[a-f0-9]{64}")
 ACTIONS = ("start", "status", "view", "check", "finish", "cancel", "preflight", "schema")
-TOOLS = {"merge-reviewer": "compact", "release-reviewer": "v3"}
+TOOLS = {"merge-reviewer": "compact", "release-reviewer": "v3", "security-reviewer": "security-v1"}
 RELEASE_CAPABILITY_MANIFEST = "release-capabilities.json"
-ADVANCED = {"merge-reviewer": {"compare_with": "compare_with"},
+ADVANCED = {"security-reviewer": {"security": "security_scope", "previous_request_id": "review_history"},
+            "merge-reviewer": {"compare_with": "compare_with"},
             "release-reviewer": {"previous_request_id": "review_history", "workspace_context": "rollout_review",
                                  "no_fsmonitor": "fsmonitor_control"}}
 RELEASE_CURSORS = {"--outcome-cursor": "published_outcome_paging",
@@ -111,6 +112,8 @@ def verify_binding(binding: dict, runner: Path) -> tuple[Path, str | None]:
             or wrapper.get("review_launch_sha256") != sha(plain(Path(__file__).absolute(), file=True).read_bytes())
             or wrapper.get("review_launch_request") != 1 or wrapper.get("read_only_inspection") is not True):
         raise ValueError("WorkflowKit runner binding changed or lacks review launch support.")
+    if tool == "security-reviewer" and wrapper.get("security_review_launch") != 1:
+        raise ValueError("Security Reviewer needs a compatible bound runner.")
     if tool == "release-reviewer":
         supported = wrapper.get("review_launch_tools")
         if not isinstance(supported, list) or tool not in supported:
@@ -145,12 +148,39 @@ def validate_rollout(context: dict, project: str) -> None:
                 raise ValueError("Invalid rollout revision.")
 
 
+def security_arguments(request: dict) -> list[str]:
+    scope = request.get("security")
+    if not isinstance(scope, dict) or set(scope) - {
+            "mode", "deep", "path", "commit", "evidence", "expected_base_sha", "expected_head_sha"}:
+        raise ValueError("Invalid Security Reviewer scope.")
+    mode = scope.get("mode")
+    if mode not in ("diff", "snapshot", "commit") or ("commit" in scope) != (mode == "commit"):
+        raise ValueError("Invalid Security Reviewer mode.")
+    if not isinstance(scope.get("deep", False), bool):
+        raise ValueError("Invalid deep review flag.")
+    args = ["--deep"] if scope.get("deep") else []
+    if ("expected_base_sha" in scope) != ("expected_head_sha" in scope):
+        raise ValueError("Bind both MR revisions.")
+    for name in ("commit", "path", "evidence", "expected_base_sha", "expected_head_sha"):
+        if name not in scope:
+            continue
+        value = scope[name]
+        if not isinstance(value, str) or not value or value.startswith("-") or re.search(r"[\0\r\n]", value):
+            raise ValueError("Security Reviewer needs a non-empty literal argument.")
+        if name in ("path", "evidence") and (Path(value).is_absolute() or ".." in value.replace("\\", "/").split("/")):
+            raise ValueError("Security Reviewer paths must be project-relative.")
+        if name.startswith("expected_") and (mode != "diff" or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", value)):
+            raise ValueError("Invalid MR revision.")
+        args.extend(["--" + name.replace("_", "-"), value])
+    return args
+
+
 def advanced_arguments(request: dict, caps: dict) -> list[str]:
     if request["schema"] == "ReviewLaunchRequest/v1":
         return []
     options = ADVANCED[request["tool"]]
     require_features(caps, tuple(feature for key, feature in options.items() if key in request))
-    args = []
+    args = security_arguments(request) if request["tool"] == "security-reviewer" else []
     for key in ("compare_with", "previous_request_id"):
         if key in request:
             args.extend(["--" + key.replace("_", "-"), request[key]])
@@ -188,7 +218,14 @@ def load_request(path: str, expected: str, runner: Path, *, timings: dict | None
         if not isinstance(value.get(key), str):
             raise ValueError(f"Review launch requires {key}.")
         plain(value[key])
+    scoped = tool == "security-reviewer"
+    if scoped:
+        security_arguments(value)
     for key in ("base", "head"):
+        if scoped and value["security"]["mode"] != "diff" and value.get(key) == "":
+            continue
+        if scoped and value["security"]["mode"] != "diff":
+            raise ValueError("Security snapshots and commits do not accept additional branches.")
         if not isinstance(value.get(key), str) or not value[key].strip() or "\0" in value[key]:
             raise ValueError(f"Review launch requires {key}.")
     if value.get("draft_format") != TOOLS[tool] or tool == "release-reviewer" and "no_fetch" in value:
@@ -230,9 +267,10 @@ def capabilities(command: list[str], tool: str = "merge-reviewer") -> dict:
     if result.returncode:
         raise ValueError("Installed Reviewer capabilities could not be read.")
     value = json.loads(result.stdout)
-    schema = "MergeReviewCapabilities/v1" if tool == "merge-reviewer" else "ReviewCapabilities/v1"
+    schema = {"merge-reviewer": "MergeReviewCapabilities/v1", "release-reviewer": "ReviewCapabilities/v1",
+              "security-reviewer": "SecurityReviewCapabilities/v1"}[tool]
     if (not isinstance(value, dict) or value.get("schema") != schema
-            or tool == "release-reviewer" and value.get("tool") != tool):
+            or tool != "merge-reviewer" and value.get("tool") != tool):
         raise ValueError("Installed Reviewer capabilities are not supported.")
     return value
 
@@ -345,7 +383,9 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
     merge = tool == "merge-reviewer"
     command = [sys.executable, "-X", "utf8", "-B", str(script)]
     phase_started = time.perf_counter()
-    caps = installed_capabilities(script) if merge else installed_release_capabilities(script, release_manifest_sha)
+    release = tool == "release-reviewer"
+    caps = installed_capabilities(script) if merge else (
+        installed_release_capabilities(script, release_manifest_sha) if release else None)
     capabilities_source = "verified-manifest" if caps is not None else "subprocess"
     if caps is None:
         caps = capabilities(command, tool) if not merge else capabilities(command)
@@ -353,10 +393,10 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
     require_features(caps, ("launch_preflight", "read_only_inspection"))
     if merge and "compact" not in caps.get("draft_formats", []):
         raise ValueError("Installed Reviewer does not support compact drafts.")
-    if not merge and caps.get("prepare_evidence") is not True:
+    if release and caps.get("prepare_evidence") is not True:
         raise ValueError("Installed Release Reviewer lacks prepared capture support.")
     advanced = advanced_arguments(request, caps)
-    if extra and args.action == "status" and not merge:
+    if extra and args.action == "status" and release:
         release_cursor(extra, caps)
     elif extra and args.action not in ("view", "schema"):
         raise ValueError("Only view or schema accepts documented inspection arguments; review identity is fixed.")
@@ -372,8 +412,9 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
               file=sys.stderr, flush=True)
         return code
     identity = ["--runtime-root", request["runtime_root"], "--request-id", request["request_id"]]
-    initial = identity + ["--workspace", request["workspace"], "--project", request["project"],
-                          "--base", request["base"], "--head", request["head"]]
+    initial = identity + ["--workspace", request["workspace"], "--project", request["project"]]
+    if request["base"]:
+        initial.extend(["--base", request["base"], "--head", request["head"]])
     if merge:
         initial += ["--draft-format", request["draft_format"]]
     for key in ("workspace_file", "auth_scope"):
@@ -396,11 +437,12 @@ def launch(argv: list[str], runner: Path, prepare_runtime, child_environment) ->
             sys.stderr.write(inspected.stderr)
             return completed(inspected.returncode)
         outcome = json.loads(inspected.stdout)
-        expected_schema = "MergeReviewPreflight/v1" if merge else "ReleaseReviewPreflight/v1"
+        expected_schema = {"merge-reviewer": "MergeReviewPreflight/v1", "release-reviewer": "ReleaseReviewPreflight/v1",
+                           "security-reviewer": "SecurityReviewPreflight/v1"}[tool]
         if outcome.get("schema") != expected_schema or outcome.get("valid") is not True:
             raise ValueError("Native preflight did not validate the fixed launch inputs.")
     arguments = initial if args.action in ("start", "preflight") else identity
-    if args.action == "start" and not merge:
+    if args.action == "start" and release:
         arguments += ["--prepare-evidence"]
     elif args.action == "status":
         arguments += ["--summary", *extra]
@@ -486,6 +528,18 @@ def trusted_readonly(command: list[str], runner: Path, marker: dict) -> list[str
         if not helper_args:
             raise ValueError("Read-only runner requires an inspection command.")
         action = helper_args[0]
+        if tool == "security-reviewer":
+            options = helper_args[1:]
+            identity = {"--runtime-root", "--request-id"}
+            if action == "capabilities":
+                allowed = {"--workspace"}
+            elif action == "status" and options.count("--summary") == 1:
+                allowed = identity | {"--workspace", "--summary"}
+            elif action == "view":
+                allowed = identity | {"--artifact", "--offset", "--page-size", "--pointer"}
+            else:
+                raise ValueError("Security Reviewer accepts capabilities, status --summary or view.")
+            return checked_inspection_options(command, options, allowed)
         if tool == "release-reviewer":
             options = helper_args[1:]
             if action in set(ACTIONS) | {"step", "capabilities", "cleanup"} and options == ["--help"]:

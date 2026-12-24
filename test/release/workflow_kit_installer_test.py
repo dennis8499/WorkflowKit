@@ -371,6 +371,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
             self.assertIn("visualize", manifest["profiles"][profile_name]["capabilities"])
         labels = {'codebase-wiki': 'Codebase LLM Wiki',
                   'merge-reviewer': 'MergeReviewer', 'release-reviewer': 'ReleaseReviewer',
+                  'security-reviewer': 'SecurityReviewer',
                   'bmad-method': 'BMAD Method'}
         self.assertEqual(len(labels) + 1, len(manifest['sourceSummary']))
         compatibility = manifest["upstream"]["release-reviewer"]
@@ -574,7 +575,7 @@ class WorkflowKitInstallerTests(unittest.TestCase):
             self.assertNotIn('syntax-context', manifest['capabilities'])
             self.assertFalse(any('syntax-context' in name or '_workflow_kit_syntax' in name
                                  for name in archive.namelist()))
-            for tool in ('merge-reviewer', 'release-reviewer'):
+            for tool in ('merge-reviewer', 'release-reviewer', 'security-reviewer'):
                 asset = manifest['upstream'][tool]['asset']
                 with zipfile.ZipFile(io.BytesIO(archive.read('workflow-kit/sources/' + asset))) as native:
                     original = {name.removeprefix(tool + '/'): native.read(name)
@@ -643,12 +644,13 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                         self.assertNotIn('syntax-context', status['capabilities'])
                         self.assertFalse((target / '.agents/gitlab-workspace-kit/scripts/syntax-context').exists())
                         self.assertFalse((target / '.agents/gitlab-workspace-kit/references/syntax-context.md').exists())
-                        for tool in ('merge-reviewer', 'release-reviewer'):
+                        for tool in ('merge-reviewer', 'release-reviewer', 'security-reviewer'):
                             self.assertFalse((target / '.agents/skills' / tool / 'scripts/_workflow_kit_syntax.py').exists())
                         expected_versions = {
                             "codebase-wiki": CURRENT_SOURCES["codebase-wiki"]["version"],
                             "merge-reviewer": CURRENT_SOURCES["merge-reviewer"]["version"],
                             "release-reviewer": CURRENT_SOURCES["release-reviewer"]["version"],
+                            "security-reviewer": CURRENT_SOURCES["security-reviewer"]["version"],
                         }
                         for skill, version in expected_versions.items():
                             self.assertEqual(version, status["upstreamVersions"][skill])
@@ -667,6 +669,8 @@ class WorkflowKitInstallerTests(unittest.TestCase):
                             self.assertIs(release['features'][feature], True)
                         self.assertIs(reviewer['features']['no_fetch'], True)
                         self.assertIs(runner['review_launch_no_fetch'], True)
+                        self.assertEqual(runner['security_review_launch'], 1)
+                        self.assertIn('security-review', status['capabilities'])
                         self.assertEqual("bmad-workflow" in status["capabilities"], bmad_mode == "bundled")
 
     def test_fresh_and_existing_wiki_installations_preserve_user_state(self) -> None:
