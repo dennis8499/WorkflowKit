@@ -868,11 +868,11 @@
       "version": "0.15.2"
     },
     "security-reviewer": {
-      "archiveSha256": "09c1c9c05c47608b2a1a64b6acb8e1e1f877eac6c2c920ab0b8499a9011ed983",
-      "commit": "b76f35c812cf1e52456a4579ddd7286414f03c1c",
+      "archiveSha256": "f0775a6649e882b468b14cce48b2484d1d02d01e4c4648a78a77c2651300c132",
+      "commit": "ee880bf4fb5348243ffed9eee97d8564b57f13ff",
       "dirty": false,
       "entryRoot": "security-reviewer",
-      "filename": "security-reviewer-0.1.0-candidate-b76f35c812cf.zip",
+      "filename": "security-reviewer-0.1.0.zip",
       "files": {
         "SKILL.md": "29e3875b127a82b4faa82ddccef6e861b7b2d09c83d52dda7f8dd72dd6e966cf",
         "VERSION": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
@@ -880,13 +880,13 @@
         "references/draft.md": "e0cb89cbe4b1af23a25bee47ddc60966b79568c80652bbe68de7e4b48f46e96b",
         "references/review.md": "46933980697517383471307ad65c4e24412ea43a3754118b72692a378cee209a",
         "references/session.md": "edc2306ff3f45f20c61b4f024f7895d4c4f19ef93edd6e7d9567f10855e7c7a5",
-        "scripts/evidence.py": "07b54636d8fc24c2d82dda22c1194d52655d11079ab51a62e176c8af222fc17e",
+        "scripts/evidence.py": "c9056771a75948b7649cb48538cd1e79db8c934085776a53b0b022739a883b0d",
         "scripts/report.py": "8fdb72145b38ae3f8c2eb6f76dee83fa3b9544f9d6ec825f1ff5083b0054e81f",
         "scripts/review_session.py": "2d7797fe263e4bb7b5287e519562e36da1ea9a8e1d8f935cb95f098a58b12d0b"
       },
       "repository": "SecurityReviewer",
-      "sourceKind": "local-candidate",
-      "treeSha256": "8ad4b7c7721882ee752d58a4b08ca50da99e3a610f7dce8adcfc3ae83c76c017",
+      "sourceKind": "official-release",
+      "treeSha256": "3e69d831efc2f1c5f8541676ba1a345c378ba84855d452345614a7a7f69e9572",
       "version": "0.1.0"
     }
   },
